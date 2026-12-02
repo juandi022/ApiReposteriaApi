@@ -5,6 +5,8 @@ const TOKEN_KEY = 'reposteria_token'
 const BASE_SEGURIDAD = '/api/security'
 const BASE_API = '/api'
 
+export const EVENTO_SESION_EXPIRADA = 'reposteria:sesion-expirada'
+
 type TextosError = Record<number, string>
 type DetalleError = string | { msg?: string; message?: string }
 
@@ -88,6 +90,12 @@ export const getToken = (): string | null => localStorage.getItem(TOKEN_KEY)
 export const setToken = (token: string): void => localStorage.setItem(TOKEN_KEY, token)
 export const clearToken = (): void => localStorage.removeItem(TOKEN_KEY)
 
+/** Limpia la sesión local y avisa a React para que vuelva al login. */
+export const notificarSesionExpirada = (): void => {
+  clearToken()
+  window.dispatchEvent(new Event(EVENTO_SESION_EXPIRADA))
+}
+
 /**
  * Cliente único para todas las peticiones.
  * Por defecto usa /api/security para no alterar el flujo de autenticación.
@@ -119,7 +127,12 @@ export const api = async <T = unknown>(
     throw new Error('No se pudo conectar con el servidor. Verifica que el backend esté encendido.')
   }
 
-  if (!response.ok) throw await extraerError(response, textos)
+  if (!response.ok) {
+    if (response.status === 401 && authToken) {
+      notificarSesionExpirada()
+    }
+    throw await extraerError(response, textos)
+  }
   if (response.status === 204) return null
 
   const texto = await response.text()

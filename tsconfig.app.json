@@ -27,9 +27,11 @@
     "src/AppRouter.tsx",
     "src/auth/**/*",
     "src/componentes/**/*",
+    "src/hooks/**/*",
     "src/paginas/**/*",
     "src/interfaces/**/*",
     "src/Services/usuarioService.ts",
-    "src/Services/catalogoService.ts"
+    "src/Services/catalogoService.ts",
+    "src/Services/carritoService.ts"
   ]
 }

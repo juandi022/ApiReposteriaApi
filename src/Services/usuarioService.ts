@@ -1,4 +1,5 @@
 import type { AsignacionRol, RolApi, UsuarioApi } from '../interfaces/Usuario'
+import { notificarSesionExpirada } from '../api'
 
 const API_URL = import.meta.env.VITE_API_URL || '/api'
 
@@ -18,6 +19,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const data = texto ? JSON.parse(texto) : {}
 
   if (!response.ok) {
+    if (response.status === 401 && token) notificarSesionExpirada()
     const detalle = Array.isArray(data.error)
       ? data.error.map((item: { msg?: string }) => item.msg).join(', ')
       : data.error || data.message || 'No se pudo completar la solicitud'

@@ -4,11 +4,13 @@ import passport from 'passport';
 import { Strategy as JwtStrategy, ExtractJwt, StrategyOptionsWithRequest } from 'passport-jwt';
 import jwt, { SignOptions, Secret } from 'jsonwebtoken';
 import { Request, Response, NextFunction, RequestHandler } from 'express';
+import { Op } from 'sequelize';
 
 // Importa tus modelos de Sequelize
 import Usuario from '../Model/Usuario.js';
 import Sesion from '../Model/Sesion.js';
 import { obtenerRolesActivos, usuarioTieneFuncion } from './permisos.js';
+import { crearFechaExpiracionSesion } from './sesion.js';
 
 dotenv.config();
 
@@ -90,13 +92,20 @@ passport.use(
         return done(null, false, { message: 'Token no proporcionado' });
       }
 
-      // La sesión debe existir y estar activa
+      // La sesión debe existir, estar activa y no haber superado su tiempo de inactividad.
       const sesion = await Sesion.findOne({
-        where: { usercod, token: hashToken(rawToken), estado: ESTADO_SESION_ACTIVA },
+        where: {
+          usercod,
+          token: hashToken(rawToken),
+          estado: ESTADO_SESION_ACTIVA,
+          fechaFin: { [Op.gt]: new Date() },
+        },
       });
 
       if (!sesion) {
-        return done(null, false, { message: 'Sesión cerrada o no registrada. Inicie sesión nuevamente' });
+        return done(null, false, {
+          message: 'Sesión expirada por inactividad o no registrada. Inicie sesión nuevamente',
+        });
       }
 
       const usuario = await Usuario.findByPk(usercod, {
@@ -114,6 +123,9 @@ passport.use(
       // Los roles vigentes se consultan en cada petición para que los cambios
       // en roles_usuarios/roles surtan efecto sin necesidad de reenviar el token.
       const roles = await obtenerRolesActivos(usuario.usercod);
+
+      // Expiración deslizante: cada petición autenticada renueva la sesión.
+      await sesion.update({ fechaFin: crearFechaExpiracionSesion() });
 
       return done(null, {
         id: usuario.usercod,

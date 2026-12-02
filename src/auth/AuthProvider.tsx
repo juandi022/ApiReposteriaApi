@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import {
   cerrarSesion,
   clearToken,
+  EVENTO_SESION_EXPIRADA,
   getToken,
   iniciarSesion,
   obtenerPerfil,
@@ -29,6 +30,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => {
         clearToken()
+        if (activo) setUsuario(null)
       })
       .finally(() => {
         if (activo) setVerificando(false)
@@ -37,6 +39,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       activo = false
     }
+  }, [])
+
+  useEffect(() => {
+    const cerrarPorExpiracion = () => {
+      setUsuario(null)
+      setVerificando(false)
+    }
+
+    window.addEventListener(EVENTO_SESION_EXPIRADA, cerrarPorExpiracion)
+    return () => window.removeEventListener(EVENTO_SESION_EXPIRADA, cerrarPorExpiracion)
   }, [])
 
   const login = useCallback<AuthContextValue['login']>(async (identificador, userpswd) => {

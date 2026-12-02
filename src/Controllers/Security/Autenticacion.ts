@@ -8,6 +8,7 @@ import Sesion from '../../Model/Sesion.js';
 import IntentoLogin from '../../Model/IntentoLogin.js';
 import PinRecuperacion from '../../Model/PinRecuperacion.js';
 import { getToken, hashToken } from '../../Configs/passport.js';
+import { crearFechaExpiracionSesion } from '../../Configs/sesion.js';
 import { correoCambiarContra } from '../../Services/correoCambiarContra.js';
 
 // Máximo de intentos fallidos antes de bloquear el inicio de sesión.
@@ -206,7 +207,7 @@ export const iniciarSesion = async (req: Request, res: Response): Promise<Respon
       ip: req.ip || '127.0.0.1',
       token: hashToken(token),
       estado: 'activa',
-      fechaFin: null,
+      fechaFin: crearFechaExpiracionSesion(),
     });
 
     return res.json({

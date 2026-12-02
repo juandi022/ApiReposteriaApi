@@ -1,0 +1,97 @@
+import bcrypt from 'bcrypt';
+
+import db from './db.js';
+import { FUNCIONES } from './permisos.js';
+import Funcion from '../Model/Funcion.js';
+import FuncionesRoles from '../Model/FuncionesRoles.js';
+import Rol from '../Model/Rol.js';
+import RolesUsuarios from '../Model/RolesUsuarios.js';
+import Usuario, { TipoUsuario } from '../Model/Usuario.js';
+
+const ROL_ADMINISTRADOR = 'ADM';
+const DESCRIPCION_ROL_ADMINISTRADOR = 'Administrador';
+const TIPO_FUNCION = 'FUN';
+
+// Credenciales iniciales. Se pueden sobrescribir desde .env sin tocar el código.
+const ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'admin';
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@test.com';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'Admin1234.';
+
+/**
+ * Carga los datos mínimos de autorización cuando la base está completamente
+ * vacía. No sobrescribe datos existentes ni se ejecuta en instalaciones que ya
+ * tengan usuarios, roles, funciones o asignaciones.
+ */
+export const sembrarDatosIniciales = async (): Promise<boolean> => {
+  return db.transaction(async (transaction) => {
+    const cantidades = await Promise.all([
+      Usuario.count({ transaction }),
+      Rol.count({ transaction }),
+      Funcion.count({ transaction }),
+      FuncionesRoles.count({ transaction }),
+      RolesUsuarios.count({ transaction }),
+    ]);
+
+    if (cantidades.some((cantidad) => cantidad > 0)) return false;
+
+    const fechaCambio = new Date();
+    const fechaExpiracion = new Date(fechaCambio);
+    fechaExpiracion.setDate(fechaExpiracion.getDate() + 90);
+
+    const administrador = await Usuario.create(
+      {
+        useremail: ADMIN_EMAIL,
+        username: ADMIN_USERNAME,
+        userpswd: await bcrypt.hash(ADMIN_PASSWORD, 10),
+        userpswdest: 'ACT',
+        userpswdexp: fechaExpiracion,
+        userest: 'ACT',
+        userpswdchg: fechaCambio,
+        usertipo: TipoUsuario.ADMINISTRADOR,
+      },
+      { transaction },
+    );
+
+    await Rol.create(
+      {
+        rolescod: ROL_ADMINISTRADOR,
+        rolesdsc: DESCRIPCION_ROL_ADMINISTRADOR,
+        rolesest: 'ACT',
+      },
+      { transaction },
+    );
+
+    const funciones = [...new Set(Object.values(FUNCIONES))];
+
+    await Funcion.bulkCreate(
+      funciones.map((fncod) => ({
+        fncod,
+        fndsc: `Función ${fncod}`.slice(0, 45),
+        fnest: 'ACT',
+        fntyp: TIPO_FUNCION,
+      })),
+      { transaction },
+    );
+
+    await FuncionesRoles.bulkCreate(
+      funciones.map((fncod) => ({
+        rolescod: ROL_ADMINISTRADOR,
+        fncod,
+        fnrolest: 'ACT',
+      })),
+      { transaction },
+    );
+
+    await RolesUsuarios.create(
+      {
+        usercod: administrador.usercod,
+        rolescod: ROL_ADMINISTRADOR,
+        roleuserest: 'ACT',
+        roleuserfch: fechaCambio,
+      },
+      { transaction },
+    );
+
+    return true;
+  });
+};

@@ -29,6 +29,7 @@
     "src/componentes/**/*",
     "src/paginas/**/*",
     "src/interfaces/**/*",
-    "src/Services/usuarioService.ts"
+    "src/Services/usuarioService.ts",
+    "src/Services/catalogoService.ts"
   ]
 }

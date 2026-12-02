@@ -1,0 +1,39 @@
+/* Solo estilos nuevos del catálogo. El resto (shell, tarjetas, botones, formularios)
+   viene de GestionUsuarios.css y usa la misma paleta: #8a4d2d, #6b452a, #4b362f, #e6e6e6, #bebebe, #999999 */
+
+.product-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:18px;padding:22px}
+.product-card{background:#fff;border:1px solid #bebebe;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;transition:box-shadow .15s,transform .15s}
+.product-card:hover{box-shadow:0 6px 18px #4b362f1f;transform:translateY(-2px)}
+
+.product-thumb{width:100%;aspect-ratio:4/3;background:#e6e6e6;color:#999999;display:grid;place-items:center;overflow:hidden}
+.product-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.product-thumb.is-large{aspect-ratio:1/1;border-radius:12px}
+
+.product-body{padding:14px;display:flex;flex-direction:column;gap:8px;flex:1}
+.product-body h3{font:700 14px Manrope,sans-serif;margin:0;color:#000000}
+.product-body p{font-size:11px;color:#6b452a;margin:0;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:33px}
+.product-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px}
+.product-meta strong{font:800 16px Manrope,sans-serif;color:#8a4d2d}
+.stock-pill{font-size:10px;font-weight:700;border-radius:5px;padding:4px 8px}
+.stock-pill.in-stock{background:#e6e6e6;color:#4b362f}
+.stock-pill.out-stock{background:#e6e6e6;color:#999999}
+.product-actions{display:flex;align-items:center;gap:6px;margin-top:auto;padding-top:6px;flex-wrap:wrap}
+.product-actions .secondary-btn{display:inline-flex;align-items:center;gap:6px}
+.product-actions .primary-btn{flex:1;padding:10px 12px}
+.primary-btn:disabled{background:#bebebe;cursor:not-allowed}
+
+/* Detalle */
+.product-detail{display:grid;grid-template-columns:minmax(0,300px) 1fr;gap:26px;align-items:start}
+.detail-list.single{grid-template-columns:1fr}
+
+/* Formulario */
+.form-grid .full{grid-column:1/-1}
+.form-grid textarea{width:100%;border:1px solid #bebebe;border-radius:7px;padding:10px 11px;font:inherit;font-size:12px;color:#000000;outline:none;background:#fff;resize:vertical}
+.form-grid textarea:focus{border-color:#999999}
+.form-grid input:disabled,.form-grid textarea:disabled{background:#e6e6e6;color:#999999;cursor:not-allowed}
+.form-grid .file-input{height:auto;padding:8px 11px}
+.image-preview{display:flex}
+.image-preview img,.image-preview .product-thumb{width:160px;height:160px;aspect-ratio:auto;object-fit:cover;border-radius:10px;border:1px solid #bebebe}
+
+@media(max-width:850px){.product-detail{grid-template-columns:1fr}}
+@media(max-width:600px){.product-grid{grid-template-columns:1fr 1fr;gap:10px;padding:14px}.product-actions .primary-btn{flex-basis:100%}}

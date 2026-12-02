@@ -22,6 +22,12 @@ const GRUPOS_MODULOS = [
       { to: '/usuarios', etiqueta: 'Gestión de usuarios', descripcion: 'Cuentas, roles y estados de acceso.' },
     ],
   },
+  {
+    nombre: 'Ir al catálogo',
+    enlaces: [
+      { to: '/catalogo', etiqueta: 'Catálogo de productos', descripcion: 'Consulta productos, detalles y disponibilidad.' },
+    ],
+  },
 ]
 
 export default function Inicio() {

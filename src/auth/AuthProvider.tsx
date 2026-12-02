@@ -55,7 +55,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const data = await iniciarSesion(identificador, userpswd)
     if (!data?.token) throw new Error('El servidor no devolvió un token de acceso.')
     setToken(data.token)
-    setUsuario(data.usuario ?? null)
+
+    // El login no devuelve `roles`; el perfil sí. Se pide aquí para tenerlos desde el primer momento.
+    try {
+      const perfil = await obtenerPerfil()
+      setUsuario(perfil?.usuario ?? data.usuario ?? null)
+    } catch {
+      setUsuario(data.usuario ?? null)
+    }
   }, [])
 
   const logout = useCallback<AuthContextValue['logout']>(async () => {

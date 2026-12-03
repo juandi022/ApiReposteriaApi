@@ -15,6 +15,9 @@ const textos = {
 export const IMAGEN_TIPOS = ['image/jpeg', 'image/png']
 export const IMAGEN_MAX_MB = 5
 
+export const moneda = (valor: string | number) =>
+  Number(valor).toLocaleString('es-HN', { style: 'currency', currency: 'HNL' })
+
 /** Las imágenes las sirve el backend en /img/<archivo>. */
 export const urlImagen = (imagen: string | null): string | null =>
   imagen ? `${BASE_URL}/img/${imagen}` : null

@@ -1,38 +1,37 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
 import { ArrowLeft, Eye, ImagePlus, Package, Pencil, Plus, RefreshCw, Search, ShoppingCart, X, Store } from 'lucide-react'
 import { useAuth } from '../auth/authContext'
-import { catalogoService, urlImagen, validarImagen } from '../Services/catalogoService'
+import { Link } from 'react-router-dom'
+import { catalogoService, moneda, urlImagen, validarImagen } from '../Services/catalogoService'
+import { useCarrito } from '../hooks/useCarrito'
+import PanelCarrito from '../componentes/PanelCarrito.tsx'
 import type { Producto } from '../interfaces/Producto'
 import './GestionUsuarios.css' // estilos compartidos (shell, tarjetas, formularios, botones)
 import './Catalogo.css'
-import { Link } from 'react-router-dom'
 
 type Pantalla = 'lista' | 'detalle' | 'agregar' | 'modificar'
 type Formulario = { nombre: string; descripcion: string; precio: string; stock: string }
 
 const inicial: Formulario = { nombre: '', descripcion: '', precio: '', stock: '0' }
 
-// TODO: confirmar con el backend el código del rol admin y dónde viene en `usuario`.
-// Se centraliza aquí para ajustarlo en un solo lugar.
 const ROL_ADMIN = 'ADM'
 
 const datosSesion = (usuario: unknown) => {
-  const u = usuario as { username?: string; roles?: string[] } | null
+  const u = usuario as { username?: string; usercod?: number; roles?: string[] } | null
   return {
     nombre: u?.username ?? 'Invitado',
+    usercod: u?.usercod ?? null,
     esAdmin: (u?.roles ?? []).some((r) => r.toUpperCase() === ROL_ADMIN),
     estaLogueado: !!u,
   }
 }
 
-const moneda = (valor: string | number) =>
-  Number(valor).toLocaleString('es-HN', { style: 'currency', currency: 'HNL' })
-
 export default function Catalogo() {
   const { usuario } = useAuth()
-  console.log('usuario de sesión:', usuario)
-  const { nombre: nombreUsuario, esAdmin, estaLogueado } = datosSesion(usuario)
+  const { nombre: nombreUsuario, usercod, esAdmin, estaLogueado } = datosSesion(usuario)
   const puedeComprar = estaLogueado && !esAdmin
+  const carrito = useCarrito(puedeComprar ? usercod : null)
+  const [carritoAbierto, setCarritoAbierto] = useState(false)
 
   const [productos, setProductos] = useState<Producto[]>([])
   const [pantalla, setPantalla] = useState<Pantalla>('lista')
@@ -146,10 +145,12 @@ export default function Catalogo() {
     }
   }
 
-  function agregarAlCarrito(producto: Producto) {
-    // TODO: conectar con el servicio del carrito cuando el módulo exista.
+  async function agregarAlCarrito(producto: Producto) {
     setError('')
-    setMensaje(`El carrito aún no está disponible (producto: ${producto.nombre}).`)
+    setMensaje('')
+    const problema = await carrito.agregar(producto.id_producto)
+    if (problema) setError(problema)
+    else setMensaje(`"${producto.nombre}" se agregó al carrito.`)
   }
 
   const esFormulario = pantalla === 'agregar' || pantalla === 'modificar'
@@ -182,22 +183,30 @@ export default function Catalogo() {
     <div className="admin-shell">
       <aside className="sidebar">
         <div className="brand">
-        <div className="brand-mark"><Store size={23} /></div>
-        <div><strong>Repostería</strong><span>{esAdmin ? 'Panel administrativo' : 'Tienda'}</span></div>
-    </div>
-      <div className="side-label">MENÚ PRINCIPAL</div>
-      <div className="nav-item active"><Package size={18} /> Catálogo</div>
-      <Link className="nav-item" to="/"><ArrowLeft size={18} /> Volver al inicio</Link>
-      <div className="sidebar-bottom">
-      <div className="avatar">{nombreUsuario.charAt(0).toUpperCase()}</div>
-      <div><strong>{nombreUsuario}</strong><span>{esAdmin ? 'Administrador' : estaLogueado ? 'Cliente' : 'Visitante'}</span></div>
-  </div>
-    </aside>
+          <div className="brand-mark"><Store size={23} /></div>
+          <div><strong>Repostería</strong><span>{esAdmin ? 'Panel administrativo' : 'Tienda'}</span></div>
+        </div>
+        <div className="side-label">MENÚ PRINCIPAL</div>
+        <div className="nav-item active"><Package size={18} /> Catálogo</div>
+        <Link className="nav-item" to="/"><ArrowLeft size={18} /> Volver al inicio</Link>
+        <div className="sidebar-bottom">
+          <div className="avatar">{nombreUsuario.charAt(0).toUpperCase()}</div>
+          <div><strong>{nombreUsuario}</strong><span>{esAdmin ? 'Administrador' : estaLogueado ? 'Cliente' : 'Visitante'}</span></div>
+        </div>
+      </aside>
 
       <main className="main-content">
         <header className="topbar">
           <div><span className="breadcrumb">{esAdmin ? 'Administración' : 'Tienda'} /</span> <strong>Catálogo</strong></div>
-          <span className="top-status"><span /> Sistema de gestión</span>
+          <div className="topbar-right">
+            {puedeComprar && (
+              <button className="cart-btn" onClick={() => setCarritoAbierto(true)}>
+                <ShoppingCart size={18} /> Carrito
+                {carrito.cantidadTotal > 0 && <b className="cart-badge">{carrito.cantidadTotal}</b>}
+              </button>
+            )}
+            <span className="top-status"><span /> Sistema de gestión</span>
+          </div>
         </header>
 
         <section className="page-content">
@@ -338,6 +347,22 @@ export default function Catalogo() {
           )}
         </section>
       </main>
+
+      {puedeComprar && (
+        <PanelCarrito
+          abierto={carritoAbierto}
+          items={carrito.items}
+          cantidadTotal={carrito.cantidadTotal}
+          total={carrito.total}
+          cargando={carrito.cargando}
+          ocupado={carrito.ocupado}
+          error={carrito.error}
+          onCerrar={() => setCarritoAbierto(false)}
+          onMas={(i) => void carrito.agregar(i.producto.id_producto)}
+          onMenos={(i) => void carrito.quitarUno(i.detalle.id_detalle_carrito)}
+          onEliminar={(i) => void carrito.eliminar(i.detalle.id_detalle_carrito)}
+        />
+      )}
     </div>
   )
 }

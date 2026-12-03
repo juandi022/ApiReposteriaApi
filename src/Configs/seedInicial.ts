@@ -95,3 +95,42 @@ export const sembrarDatosIniciales = async (): Promise<boolean> => {
     return true;
   });
 };
+
+/**
+ * Inserta las funciones que se hayan agregado después de la instalación y las
+ * asigna al rol ADM. Es idempotente: se puede ejecutar en cada arranque sin
+ * duplicar registros ni tocar los permisos existentes.
+ */
+export const sembrarFuncionesFaltantes = async (): Promise<number> => {
+  const rolAdministrador = await Rol.findByPk(ROL_ADMINISTRADOR);
+
+  if (!rolAdministrador) return 0;
+
+  const funciones = [...new Set(Object.values(FUNCIONES))];
+  let creadas = 0;
+
+  for (const fncod of funciones) {
+    const [, funcionNueva] = await Funcion.findOrCreate({
+      where: { fncod },
+      defaults: {
+        fncod,
+        fndsc: `Función ${fncod}`.slice(0, 45),
+        fnest: 'ACT',
+        fntyp: TIPO_FUNCION,
+      },
+    });
+
+    if (funcionNueva) creadas += 1;
+
+    await FuncionesRoles.findOrCreate({
+      where: { rolescod: ROL_ADMINISTRADOR, fncod },
+      defaults: {
+        rolescod: ROL_ADMINISTRADOR,
+        fncod,
+        fnrolest: 'ACT',
+      },
+    });
+  }
+
+  return creadas;
+};

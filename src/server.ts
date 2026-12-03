@@ -1,10 +1,12 @@
 import 'dotenv/config';
 import app from './app.js';
 import db from './Configs/db.js';
-import { sembrarDatosIniciales } from './Configs/seedInicial.js';
+import { sembrarDatosIniciales, sembrarFuncionesFaltantes } from './Configs/seedInicial.js';
 import "./Model/Producto.js";
 import "./Model/Carrito.js";
 import "./Model/DetalleCarrito.js";
+import "./Model/Pedido.js";
+import "./Model/Pago.js";
 import "./Model/IntentoLogin.js";
 import "./Model/PinRecuperacion.js";
 
@@ -21,6 +23,12 @@ db.authenticate()
     const datosInicialesCreados = await sembrarDatosIniciales();
     if (datosInicialesCreados) {
       console.log('Datos iniciales de administración creados');
+    }
+
+    // En bases ya existentes, agrega las funciones nuevas y las asigna a ADM.
+    const funcionesNuevas = await sembrarFuncionesFaltantes();
+    if (funcionesNuevas > 0) {
+      console.log(`Funciones nuevas agregadas al rol ADM: ${funcionesNuevas}`);
     }
 
     app.listen(PORT, () => {

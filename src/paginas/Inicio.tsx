@@ -20,6 +20,7 @@ const GRUPOS_MODULOS = [
     nombre: 'Administración',
     enlaces: [
       { to: '/usuarios', etiqueta: 'Gestión de usuarios', descripcion: 'Cuentas, roles y estados de acceso.' },
+      { to: '/pedidos', etiqueta: 'Pedidos y carritos', descripcion: 'Compras, pagos y control de stock.' },
     ],
   },
   {
@@ -34,6 +35,7 @@ export default function Inicio() {
   const { usuario, logout } = useAuth()
   const navegar = useNavigate()
   const [cerrando, setCerrando] = useState(false)
+  const esAdmin = (usuario?.roles ?? []).some((rol) => rol.toUpperCase() === 'ADM')
 
   const cerrar = async () => {
     setCerrando(true)
@@ -59,10 +61,12 @@ export default function Inicio() {
               <h2>{grupo.nombre}</h2>
               <div className="modulos-grid">
                 {grupo.enlaces.map((enlace) => (
-                  <Link className="modulo-boton" to={enlace.to} key={enlace.to}>
-                    <strong>{enlace.etiqueta}</strong>
-                    <span>{enlace.descripcion}</span>
-                  </Link>
+                  enlace.to === '/pedidos' && !esAdmin ? null : (
+                    <Link className="modulo-boton" to={enlace.to} key={enlace.to}>
+                      <strong>{enlace.etiqueta}</strong>
+                      <span>{enlace.descripcion}</span>
+                    </Link>
+                  )
                 ))}
               </div>
             </div>

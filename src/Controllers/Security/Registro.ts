@@ -3,6 +3,10 @@ import { validationResult } from 'express-validator';
 import crypto from 'crypto';
 import bcrypt from 'bcrypt';
 import { Op, UniqueConstraintError } from 'sequelize';
+import db from '../../Configs/db.js';
+import { DESCRIPCION_ROL_CLIENTE, ROL_CLIENTE } from '../../Configs/roles.js';
+import Rol from '../../Model/Rol.js';
+import RolesUsuarios from '../../Model/RolesUsuarios.js';
 import Usuario, { TipoUsuario } from '../../Model/Usuario.js';
 
 const SALT_ROUNDS = 10;
@@ -59,16 +63,37 @@ export const registrarUsuario = async (req: Request, res: Response): Promise<Res
             .update(`${emailNormalizado}${Date.now()}`)
             .digest('hex');
 
-        const nuevoUsuario = await Usuario.create({
-            useremail: emailNormalizado,
-            username: usernameNormalizado,
-            userpswd: await bcrypt.hash(userpswd, SALT_ROUNDS),
-            userpswdest: 'ACT',
-            userpswdexp: fechaExpiracion,
-            userest: 'ACT',
-            useractcod,
-            userpswdchg: fechaCambio,
-            usertipo: TipoUsuario.PUBLICO,
+        const nuevoUsuario = await db.transaction(async (transaction) => {
+            const usuario = await Usuario.create({
+                useremail: emailNormalizado,
+                username: usernameNormalizado,
+                userpswd: await bcrypt.hash(userpswd, SALT_ROUNDS),
+                userpswdest: 'ACT',
+                userpswdexp: fechaExpiracion,
+                userest: 'ACT',
+                useractcod,
+                userpswdchg: fechaCambio,
+                usertipo: TipoUsuario.PUBLICO,
+            }, { transaction });
+
+            const [rolCliente] = await Rol.findOrCreate({
+                where: { rolescod: ROL_CLIENTE },
+                defaults: {
+                    rolescod: ROL_CLIENTE,
+                    rolesdsc: DESCRIPCION_ROL_CLIENTE,
+                    rolesest: 'ACT',
+                },
+                transaction,
+            });
+
+            await RolesUsuarios.create({
+                usercod: usuario.usercod,
+                rolescod: rolCliente.rolescod,
+                roleuserest: 'ACT',
+                roleuserfch: fechaCambio,
+            }, { transaction });
+
+            return usuario;
         });
 
         return res.status(201).json({

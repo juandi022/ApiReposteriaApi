@@ -1,6 +1,8 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { RutaPrivada, RutaPublica } from './auth/Rutas'
+import { RutaConRoles, RutaPrivada, RutaPublica } from './auth/Rutas'
+import { ROLES_ADMINISTRADOR } from './auth/roles'
 import LayoutModulo from './componentes/LayoutModulo'
+import AccesoDenegado from './paginas/AccesoDenegado'
 import Inicio from './paginas/Inicio'
 import Login from './paginas/Login'
 import NoEncontrado from './paginas/NoEncontrado'
@@ -23,11 +25,16 @@ export default function AppRouter() {
 
       <Route element={<RutaPrivada />}>
         <Route path="/inicio" element={<Inicio />} />
-        <Route path="/modulos" element={<LayoutModulo />}>
-          <Route path="compras" element={<ComprasModulo />} />
-          <Route path="proveedores" element={<ProveedoresModulo />} />
+        <Route path="/acceso-denegado" element={<AccesoDenegado />} />
+
+        <Route element={<RutaConRoles rolesPermitidos={ROLES_ADMINISTRADOR} />}>
+          <Route path="/modulos" element={<LayoutModulo />}>
+            <Route path="compras" element={<ComprasModulo />} />
+            <Route path="proveedores" element={<ProveedoresModulo />} />
+          </Route>
+          <Route path="/usuarios" element={<GestionUsuarios />} />
         </Route>
-        <Route path="/usuarios" element={<GestionUsuarios />} />
+
         <Route path="/catalogo" element={<Catalogo />} />
       </Route>
 

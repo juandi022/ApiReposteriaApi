@@ -6,6 +6,7 @@ export interface UsuarioSesion {
   useremail?: string
   usertipo?: string
   userest?: string
+  roles?: string[]
 }
 
 export interface Opcion {

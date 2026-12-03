@@ -34,9 +34,8 @@ export default function AppRouter() {
             <Route path="proveedores" element={<ProveedoresModulo />} />
           </Route>
           <Route path="/usuarios" element={<GestionUsuarios />} />
+          <Route path="/pedidos" element={<Pedidos />} />
         </Route>
-        <Route path="/usuarios" element={<GestionUsuarios />} />
-        <Route path="/pedidos" element={<Pedidos />} />
         <Route path="/catalogo" element={<Catalogo />} />
       </Route>
 

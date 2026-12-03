@@ -32,7 +32,8 @@ const GRUPOS_MODULOS: GrupoModulos[] = [
   {
     nombre: 'Administración',
     enlaces: [
-      { to: '/usuarios', etiqueta: 'Gestión de usuarios', descripcion: 'Cuentas, roles y estados de acceso.', soloAdministrador: true },
+      { to: '/usuarios', etiqueta: 'Gestión de usuarios', descripcion: 'Cuentas, roles y estados de acceso.' },
+      { to: '/pedidos', etiqueta: 'Pedidos y carritos', descripcion: 'Compras, pagos y control de stock.' },
     ],
   },
   {
@@ -47,6 +48,7 @@ export default function Inicio() {
   const { usuario, logout } = useAuth()
   const navegar = useNavigate()
   const [cerrando, setCerrando] = useState(false)
+  const esAdmin = (usuario?.roles ?? []).some((rol) => rol.toUpperCase() === 'ADM')
   const esAdministrador = tieneRol(usuario?.roles, ROLES_ADMINISTRADOR)
   const roles = usuario?.roles?.length ? usuario.roles.join(', ') : 'Sin rol'
 
@@ -70,24 +72,18 @@ export default function Inicio() {
           <div><span>Rol</span><strong>{roles}</strong></div>
         </div>
         <nav className="modulos" aria-label="Módulos de la repostería">
-          {GRUPOS_MODULOS.map((grupo) => {
-            const enlaces = grupo.enlaces.filter(
-              (enlace) => !enlace.soloAdministrador || esAdministrador,
-            )
-
-            if (enlaces.length === 0) return null
-
-            return (
-              <div className="grupo-modulos" key={grupo.nombre}>
-                <h2>{grupo.nombre}</h2>
-                <div className="modulos-grid">
-                  {enlaces.map((enlace) => (
+          {GRUPOS_MODULOS.map((grupo) => (
+            <div className="grupo-modulos" key={grupo.nombre}>
+              <h2>{grupo.nombre}</h2>
+              <div className="modulos-grid">
+                {grupo.enlaces.map((enlace) => (
+                  enlace.to === '/pedidos' && !esAdmin ? null : (
                     <Link className="modulo-boton" to={enlace.to} key={enlace.to}>
                       <strong>{enlace.etiqueta}</strong>
                       <span>{enlace.descripcion}</span>
                     </Link>
-                  ))}
-                </div>
+                  )
+                ))}
               </div>
             )
           })}

@@ -1,11 +1,18 @@
+import { useEffect, useState } from 'react'
 import { Minus, Package, Plus, ShoppingCart, Trash2, X } from 'lucide-react'
-import type { ItemCarrito } from '../interfaces/Carrito'
+import type {
+  DatosConfirmarCompra,
+  ItemCarrito,
+  MetodoPagoCodigo,
+  MetodoPagoDisponible,
+} from '../interfaces/Carrito'
 import { moneda, urlImagen } from '../Services/catalogoService'
 import '../paginas/Catalogo.css'
 
 interface Props {
   abierto: boolean
   items: ItemCarrito[]
+  metodos: MetodoPagoDisponible[]
   cantidadTotal: number
   total: number
   cargando: boolean
@@ -15,12 +22,45 @@ interface Props {
   onMas: (item: ItemCarrito) => void
   onMenos: (item: ItemCarrito) => void
   onEliminar: (item: ItemCarrito) => void
+  onConfirmar: (datos: DatosConfirmarCompra) => Promise<string | null>
 }
 
 export default function PanelCarrito({
-  abierto, items, cantidadTotal, total, cargando, ocupado, error, onCerrar, onMas, onMenos, onEliminar,
+  abierto, items, metodos, cantidadTotal, total, cargando, ocupado, error,
+  onCerrar, onMas, onMenos, onEliminar, onConfirmar,
 }: Props) {
+  const [metodo, setMetodo] = useState<MetodoPagoCodigo>('simulado')
+  const [aprobado, setAprobado] = useState(true)
+  const [aviso, setAviso] = useState('')
+
+  // Si el método elegido deja de estar disponible, se vuelve al primero.
+  useEffect(() => {
+    if (!metodos.some((m) => m.codigo === metodo)) {
+      setMetodo(metodos[0]?.codigo ?? 'simulado')
+    }
+  }, [metodos, metodo])
+
+  // Al agregar productos nuevos se limpia el mensaje de la compra anterior.
+  useEffect(() => {
+    if (items.length > 0) setAviso('')
+  }, [items.length])
+
   if (!abierto) return null
+
+  const metodoActual = metodos.find((m) => m.codigo === metodo)
+
+  const confirmar = async () => {
+    setAviso('')
+    try {
+      const respuesta = await onConfirmar({
+        metodo_pago: metodo,
+        aprobado: metodo === 'simulado' ? aprobado : undefined,
+      })
+      if (respuesta) setAviso(respuesta)
+    } catch {
+      // El mensaje de error se muestra con la prop `error`.
+    }
+  }
 
   return (
     <div className="cart-overlay" onClick={onCerrar}>
@@ -35,6 +75,7 @@ export default function PanelCarrito({
         </header>
 
         {error && <div className="alert error">{error}</div>}
+        {aviso && <div className="alert success">{aviso}</div>}
 
         <div className="cart-list">
           {cargando ? (
@@ -78,9 +119,48 @@ export default function PanelCarrito({
 
         <footer className="cart-foot">
           <div className="cart-total"><span>Total</span><strong>{moneda(total)}</strong></div>
-          {/* Aún no existe endpoint de confirmación de compra en el backend */}
-          <button className="primary-btn" disabled>Confirmar compra</button>
-          <small>La confirmación de compra aún no está disponible.</small>
+
+          {items.length > 0 && (
+            <div className="cart-pay">
+              <label className="pay-select">
+                <span>Método de pago</span>
+                <select
+                  value={metodo}
+                  disabled={ocupado}
+                  onChange={(e) => setMetodo(e.target.value as MetodoPagoCodigo)}
+                >
+                  {metodos.map((m) => (
+                    <option key={m.codigo} value={m.codigo}>{m.nombre}</option>
+                  ))}
+                </select>
+              </label>
+
+              {metodoActual && <small>{metodoActual.descripcion}</small>}
+
+              {metodo === 'simulado' && (
+                <div className="pay-options">
+                  <label>
+                    <input type="radio" checked={aprobado} disabled={ocupado} onChange={() => setAprobado(true)} />
+                    Pago aprobado
+                  </label>
+                  <label>
+                    <input type="radio" checked={!aprobado} disabled={ocupado} onChange={() => setAprobado(false)} />
+                    Pago rechazado
+                  </label>
+                </div>
+              )}
+            </div>
+          )}
+
+          <button
+            className="primary-btn"
+            disabled={ocupado || items.length === 0}
+            onClick={() => void confirmar()}
+          >
+            {ocupado ? 'Procesando...' : metodo === 'paypal' ? 'Pagar con PayPal' : 'Confirmar compra'}
+          </button>
+
+          {metodo === 'simulado' && <small>Pago de prueba: no se cobra dinero real.</small>}
         </footer>
       </aside>
     </div>

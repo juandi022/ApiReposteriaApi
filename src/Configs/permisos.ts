@@ -61,6 +61,9 @@ export const FUNCIONES = {
 
     DETALLE_COMPRA_GUARDAR: '/api/compras/detalle/guardar',
     DETALLE_COMPRA_ELIMINAR: '/api/compras/detalle/eliminar',
+
+    CARRITO_LISTAR: '/api/carrito',
+    CARRITO_PEDIDO_ELIMINAR: '/api/carrito/pedido',
 } as const;
 
 const ESTADO_ACTIVO = 'ACT';

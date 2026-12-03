@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
 import { ArrowLeft, Eye, ImagePlus, Package, Pencil, Plus, RefreshCw, Search, ShoppingCart, X, Store } from 'lucide-react'
 import { useAuth } from '../auth/authContext'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { catalogoService, moneda, urlImagen, validarImagen } from '../Services/catalogoService'
 import { useCarrito } from '../hooks/useCarrito'
 import PanelCarrito from '../componentes/PanelCarrito.tsx'
 import type { Producto } from '../interfaces/Producto'
+import type { DatosConfirmarCompra } from '../interfaces/Carrito'
 import './GestionUsuarios.css' // estilos compartidos (shell, tarjetas, formularios, botones)
 import './Catalogo.css'
 
@@ -17,10 +18,9 @@ const inicial: Formulario = { nombre: '', descripcion: '', precio: '', stock: '0
 const ROL_ADMIN = 'ADM'
 
 const datosSesion = (usuario: unknown) => {
-  const u = usuario as { username?: string; usercod?: number; roles?: string[] } | null
+  const u = usuario as { username?: string; roles?: string[] } | null
   return {
     nombre: u?.username ?? 'Invitado',
-    usercod: u?.usercod ?? null,
     esAdmin: (u?.roles ?? []).some((r) => r.toUpperCase() === ROL_ADMIN),
     estaLogueado: !!u,
   }
@@ -28,10 +28,11 @@ const datosSesion = (usuario: unknown) => {
 
 export default function Catalogo() {
   const { usuario } = useAuth()
-  const { nombre: nombreUsuario, usercod, esAdmin, estaLogueado } = datosSesion(usuario)
+  const { nombre: nombreUsuario, esAdmin, estaLogueado } = datosSesion(usuario)
   const puedeComprar = estaLogueado && !esAdmin
-  const carrito = useCarrito(puedeComprar ? usercod : null)
+  const carrito = useCarrito(puedeComprar)
   const [carritoAbierto, setCarritoAbierto] = useState(false)
+  const [parametros] = useSearchParams()
 
   const [productos, setProductos] = useState<Producto[]>([])
   const [pantalla, setPantalla] = useState<Pantalla>('lista')
@@ -57,6 +58,26 @@ export default function Catalogo() {
     }
   }
   useEffect(() => { void cargar() }, [])
+
+  // Resultado del pago al volver de PayPal.
+  useEffect(() => {
+    const pago = parametros.get('pago')
+    if (!pago) return
+
+    const mensajes: Record<string, string> = {
+      aprobado: 'Pago aprobado. Tu pedido fue confirmado y el stock actualizado.',
+      rechazado: 'El pago fue rechazado. Tu carrito sigue activo.',
+      cancelado: 'Cancelaste el pago. Tu carrito sigue activo.',
+      'sin-stock': 'El pago se aprobó, pero ya no hay stock suficiente. Contacta al administrador.',
+      error: 'No se pudo procesar el pago con PayPal. Inténtalo nuevamente.',
+    }
+
+    const texto = mensajes[pago]
+    if (!texto) return
+
+    if (pago === 'aprobado') setMensaje(texto)
+    else setError(texto)
+  }, [parametros])
 
   // Vista previa de la imagen elegida (se libera la URL al cambiar o desmontar)
   useEffect(() => {
@@ -107,6 +128,15 @@ export default function Catalogo() {
     }
     setError('')
     setArchivo(elegido)
+  }
+
+  async function confirmarCompra(datos: DatosConfirmarCompra): Promise<string | null> {
+    const respuesta = await carrito.confirmar(datos)
+    if (respuesta.requiereAprobacion && respuesta.aprobacionUrl) {
+      window.location.href = respuesta.aprobacionUrl
+      return 'Redirigiendo a PayPal...'
+    }
+    return respuesta.mensaje
   }
 
   async function guardar(e: FormEvent) {
@@ -352,6 +382,7 @@ export default function Catalogo() {
         <PanelCarrito
           abierto={carritoAbierto}
           items={carrito.items}
+          metodos={carrito.metodos}
           cantidadTotal={carrito.cantidadTotal}
           total={carrito.total}
           cargando={carrito.cargando}
@@ -361,6 +392,7 @@ export default function Catalogo() {
           onMas={(i) => void carrito.agregar(i.producto.id_producto)}
           onMenos={(i) => void carrito.quitarUno(i.detalle.id_detalle_carrito)}
           onEliminar={(i) => void carrito.eliminar(i.detalle.id_detalle_carrito)}
+          onConfirmar={confirmarCompra}
         />
       )}
     </div>

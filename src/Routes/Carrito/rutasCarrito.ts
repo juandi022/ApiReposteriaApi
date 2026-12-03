@@ -1,10 +1,19 @@
 import { Router } from "express";
 
+import { FUNCIONES } from "../../Configs/permisos.js";
+import { autorizarFuncion, validarAutenticacion } from "../../Configs/passport.js";
 import {
-    verCarrito,
     agregarAlCarrito,
+    canceladoPaypal,
+    capturarPagoPaypal,
+    confirmarCompra,
+    eliminarDelCarrito,
+    eliminarPedido,
+    listarCarritos,
+    metodosPago,
     quitarDelCarrito,
-    eliminarDelCarrito
+    retornoPaypal,
+    verCarrito,
 } from "../../Controllers/Carrito/Carrito.js";
 
 const router = Router();
@@ -13,7 +22,7 @@ const router = Router();
  * @swagger
  * tags:
  *   name: Carrito
- *   description: Gestión del carrito de compras
+ *   description: Carrito de compras, confirmación de pedidos y pago
  */
 
 /**
@@ -55,61 +64,52 @@ const router = Router();
 
 /**
  * @swagger
- * /api/carrito/{usercod}:
+ * /api/carrito/mio:
  *   get:
- *     summary: Ver el carrito activo de un usuario
- *     description: Si el usuario no tiene carrito activo, se crea automáticamente.
+ *     summary: Ver el carrito activo del usuario autenticado
+ *     description: El usuario se obtiene del token JWT. Si no tiene carrito activo, se crea automáticamente.
  *     tags: [Carrito]
- *     parameters:
- *       - in: path
- *         name: usercod
- *         required: true
- *         description: Código del usuario
- *         schema:
- *           type: integer
- *           example: 1
+ *     security:
+ *       - bearerAuth: []
  *     responses:
  *       200:
  *         description: Carrito con sus productos
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 carrito:
- *                   $ref: '#/components/schemas/Carrito'
- *                 productos:
- *                   type: array
- *                   items:
- *                     type: object
- *                     properties:
- *                       detalle:
- *                         $ref: '#/components/schemas/DetalleCarrito'
- *                       producto:
- *                         $ref: '#/components/schemas/Producto'
- *       500:
- *         description: Error al obtener el carrito
+ *       401:
+ *         description: Token no proporcionado o inválido
  */
-router.get("/:usercod", verCarrito);
+router.get("/mio", validarAutenticacion, verCarrito);
+
+/**
+ * @swagger
+ * /api/carrito/metodos-pago:
+ *   get:
+ *     summary: Listar los métodos de pago disponibles
+ *     tags: [Carrito]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Métodos de pago disponibles
+ */
+router.get("/metodos-pago", validarAutenticacion, metodosPago);
 
 /**
  * @swagger
  * /api/carrito:
  *   post:
- *     summary: Agregar un producto al carrito
- *     description: Si el producto ya existe en el carrito, se suma la cantidad indicada.
+ *     summary: Agregar un producto al carrito del usuario autenticado
+ *     description: Valida que la cantidad ya existente más la nueva no supere el stock.
  *     tags: [Carrito]
+ *     security:
+ *       - bearerAuth: []
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
  *           schema:
  *             type: object
- *             required: [usercod, id_producto]
+ *             required: [id_producto]
  *             properties:
- *               usercod:
- *                 type: integer
- *                 example: 1
  *               id_producto:
  *                 type: integer
  *                 example: 3
@@ -121,76 +121,178 @@ router.get("/:usercod", verCarrito);
  *     responses:
  *       201:
  *         description: Producto agregado al carrito
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 mensaje:
- *                   type: string
- *                 detalle:
- *                   $ref: '#/components/schemas/DetalleCarrito'
  *       200:
- *         description: Cantidad actualizada porque el producto ya estaba en el carrito
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 mensaje:
- *                   type: string
- *                 detalle:
- *                   $ref: '#/components/schemas/DetalleCarrito'
+ *         description: Cantidad actualizada
  *       400:
- *         description: La cantidad es inválida o no hay suficiente stock
+ *         description: Cantidad inválida o stock insuficiente
+ *       401:
+ *         description: Token no proporcionado o inválido
  *       404:
  *         description: Producto no encontrado o inactivo
- *       500:
- *         description: Error al agregar el producto
  */
-router.post("/", agregarAlCarrito);
+router.post("/", validarAutenticacion, agregarAlCarrito);
+
+/**
+ * @swagger
+ * /api/carrito/confirmar:
+ *   post:
+ *     summary: Confirmar la compra del carrito activo
+ *     description: >
+ *       Calcula el total en el servidor, valida el stock y procesa el pago.
+ *       Con metodo_pago "simulado" se envía aprobado=true/false. Con "paypal"
+ *       se devuelve la URL de aprobación de PayPal.
+ *     tags: [Carrito]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               metodo_pago:
+ *                 type: string
+ *                 enum: [simulado, paypal]
+ *                 default: simulado
+ *               aprobado:
+ *                 type: boolean
+ *                 default: true
+ *                 description: Solo aplica al pago simulado.
+ *     responses:
+ *       201:
+ *         description: Pedido confirmado o URL de aprobación de PayPal
+ *       400:
+ *         description: Carrito vacío, stock insuficiente o método inválido
+ *       402:
+ *         description: Pago rechazado (el carrito sigue activo)
+ */
+router.post("/confirmar", validarAutenticacion, confirmarCompra);
+
+/**
+ * @swagger
+ * /api/carrito/paypal/retorno:
+ *   get:
+ *     summary: Retorno desde PayPal (captura el pago y redirige al frontend)
+ *     tags: [Carrito]
+ *     responses:
+ *       302:
+ *         description: Redirección al catálogo con el resultado del pago
+ */
+router.get("/paypal/retorno", retornoPaypal);
+
+/**
+ * @swagger
+ * /api/carrito/paypal/cancelado:
+ *   get:
+ *     summary: Cancelación desde PayPal
+ *     tags: [Carrito]
+ *     responses:
+ *       302:
+ *         description: Redirección al catálogo
+ */
+router.get("/paypal/cancelado", canceladoPaypal);
+
+/**
+ * @swagger
+ * /api/carrito/paypal/capturar:
+ *   post:
+ *     summary: Capturar un pago de PayPal desde el frontend
+ *     tags: [Carrito]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [id_pedido, token]
+ *             properties:
+ *               id_pedido:
+ *                 type: integer
+ *               token:
+ *                 type: string
+ *                 description: ID de la orden devuelto por PayPal (parámetro token).
+ *     responses:
+ *       200:
+ *         description: Pago aprobado y pedido confirmado
+ *       402:
+ *         description: PayPal no aprobó el pago
+ */
+router.post("/paypal/capturar", validarAutenticacion, capturarPagoPaypal);
 
 /**
  * @swagger
  * /api/carrito/quitar/{id}:
  *   put:
  *     summary: Quitar una unidad de un producto del carrito
- *     description: Si la cantidad es mayor a 1 se reduce en uno; si es 1 se elimina el detalle.
+ *     description: Solo permite modificar detalles del carrito del usuario autenticado.
  *     tags: [Carrito]
+ *     security:
+ *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: id
  *         required: true
- *         description: ID del detalle del carrito
  *         schema:
  *           type: integer
- *           example: 1
  *     responses:
  *       200:
- *         description: Cantidad reducida o producto eliminado del carrito
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 mensaje:
- *                   type: string
- *                 detalle:
- *                   $ref: '#/components/schemas/DetalleCarrito'
+ *         description: Cantidad reducida o producto eliminado
  *       404:
- *         description: Producto no encontrado en el carrito
- *       500:
- *         description: Error al quitar el producto
+ *         description: Detalle no encontrado en el carrito del usuario
  */
-router.put("/quitar/:id", quitarDelCarrito);
+router.put("/quitar/:id", validarAutenticacion, quitarDelCarrito);
+
+/**
+ * @swagger
+ * /api/carrito:
+ *   get:
+ *     summary: Listar todos los carritos/pedidos (administrador)
+ *     tags: [Carrito]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Listado de carritos con sus productos, pedido y pago
+ *       403:
+ *         description: Sin permiso CARRITO_LISTAR
+ */
+router.get("/", ...autorizarFuncion(FUNCIONES.CARRITO_LISTAR), listarCarritos);
+
+/**
+ * @swagger
+ * /api/carrito/pedido/{id}:
+ *   delete:
+ *     summary: Eliminar un pedido y devolver su stock (administrador)
+ *     tags: [Carrito]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         description: id_carrito del pedido
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Pedido eliminado
+ *       403:
+ *         description: Sin permiso CARRITO_PEDIDO_ELIMINAR
+ *       404:
+ *         description: Pedido no encontrado
+ */
+router.delete("/pedido/:id", ...autorizarFuncion(FUNCIONES.CARRITO_PEDIDO_ELIMINAR), eliminarPedido);
 
 /**
  * @swagger
  * /api/carrito/{id}:
  *   delete:
- *     summary: Eliminar un producto del carrito
- *     description: Elimina el detalle completo del carrito.
+ *     summary: Eliminar un producto del carrito del usuario autenticado
  *     tags: [Carrito]
+ *     security:
+ *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: id
@@ -198,15 +300,12 @@ router.put("/quitar/:id", quitarDelCarrito);
  *         description: ID del detalle del carrito
  *         schema:
  *           type: integer
- *           example: 1
  *     responses:
  *       200:
  *         description: Producto eliminado del carrito
  *       404:
- *         description: Producto no encontrado
- *       500:
- *         description: Error al eliminar el producto
+ *         description: Detalle no encontrado en el carrito del usuario
  */
-router.delete("/:id", eliminarDelCarrito);
+router.delete("/:id", validarAutenticacion, eliminarDelCarrito);
 
 export default router;

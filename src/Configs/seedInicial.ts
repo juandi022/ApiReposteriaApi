@@ -2,14 +2,18 @@ import bcrypt from 'bcrypt';
 
 import db from './db.js';
 import { FUNCIONES } from './permisos.js';
+import {
+  DESCRIPCION_ROL_ADMINISTRADOR,
+  DESCRIPCION_ROL_CLIENTE,
+  ROL_ADMINISTRADOR,
+  ROL_CLIENTE,
+} from './roles.js';
 import Funcion from '../Model/Funcion.js';
 import FuncionesRoles from '../Model/FuncionesRoles.js';
 import Rol from '../Model/Rol.js';
 import RolesUsuarios from '../Model/RolesUsuarios.js';
 import Usuario, { TipoUsuario } from '../Model/Usuario.js';
 
-const ROL_ADMINISTRADOR = 'ADM';
-const DESCRIPCION_ROL_ADMINISTRADOR = 'Administrador';
 const TIPO_FUNCION = 'FUN';
 
 // Credenciales iniciales. Se pueden sobrescribir desde .env sin tocar el código.
@@ -52,12 +56,19 @@ export const sembrarDatosIniciales = async (): Promise<boolean> => {
       { transaction },
     );
 
-    await Rol.create(
-      {
-        rolescod: ROL_ADMINISTRADOR,
-        rolesdsc: DESCRIPCION_ROL_ADMINISTRADOR,
-        rolesest: 'ACT',
-      },
+    await Rol.bulkCreate(
+      [
+        {
+          rolescod: ROL_ADMINISTRADOR,
+          rolesdsc: DESCRIPCION_ROL_ADMINISTRADOR,
+          rolesest: 'ACT',
+        },
+        {
+          rolescod: ROL_CLIENTE,
+          rolesdsc: DESCRIPCION_ROL_CLIENTE,
+          rolesest: 'ACT',
+        },
+      ],
       { transaction },
     );
 

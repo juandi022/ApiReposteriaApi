@@ -8,6 +8,13 @@ import {
 import db from "../Configs/db.js";
 import Compra from "./Compra.js";
 
+// Soft-delete estándar: los detalles de compra son registros de auditoría
+// y nunca se eliminan físicamente; pasan a estado "Inactivo".
+export enum EstadoDetalleCompra {
+    ACTIVO = "Activo",
+    INACTIVO = "Inactivo"
+}
+
 export class DetalleCompra extends Model<InferAttributes<DetalleCompra>,
     InferCreationAttributes<DetalleCompra>> {
     declare id_detalle_compra: CreationOptional<number>;
@@ -16,6 +23,7 @@ export class DetalleCompra extends Model<InferAttributes<DetalleCompra>,
     declare cantidad: number;
     declare costo_unitario: string;
     declare subtotal: string;
+    declare estado: CreationOptional<EstadoDetalleCompra>;
 }
 
 DetalleCompra.init(
@@ -49,6 +57,12 @@ DetalleCompra.init(
         subtotal: {
             type: DataTypes.DECIMAL(12, 2),
             allowNull: false
+        },
+
+        estado: {
+            type: DataTypes.ENUM(...Object.values(EstadoDetalleCompra)),
+            allowNull: false,
+            defaultValue: EstadoDetalleCompra.ACTIVO
         }
     },
 

@@ -1,13 +1,14 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { type ChangeEvent, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { registro } from '../api'
 import { useEnvio } from '../auth/useEnvio'
-import { validarCampo, validarFormulario, type ReglaCampo } from '../auth/validaciones'
+import type { ReglaCampo } from '../auth/validaciones'
+import { useFormularioValidado } from '../hooks/useFormularioValidado'
 import CampoPassword from '../componentes/CampoPassword'
 import Encabezado from '../componentes/Encabezado'
 import { AlertaValidacion, CampoValidado } from '../componentes/Validacion'
 
-interface FormularioRegistro {
+type FormularioRegistro = {
   useremail: string
   username: string
   userpswd: string
@@ -18,59 +19,51 @@ const inicial: FormularioRegistro = { useremail: '', username: '', userpswd: '',
 
 export default function Registro() {
   const navegar = useNavigate()
-  const [formulario, setFormulario] = useState<FormularioRegistro>(inicial)
-  const [erroresCampos, setErroresCampos] = useState<Record<string, string>>({})
+
+  function obtenerReglas(actual: FormularioRegistro): Record<keyof FormularioRegistro, ReglaCampo> {
+    return {
+      useremail: {
+        etiqueta: 'Correo electrónico',
+        requerido: true,
+        tipo: 'correo',
+        maxLength: 120,
+      },
+      username: {
+        etiqueta: 'Nombre de usuario',
+        requerido: true,
+        minLength: 3,
+        maxLength: 80,
+      },
+      userpswd: {
+        etiqueta: 'Contraseña',
+        requerido: true,
+        tipo: 'contrasena',
+      },
+      confirmar: {
+        etiqueta: 'Confirmar contraseña',
+        requerido: true,
+        personalizado: (valor) =>
+          valor !== actual.userpswd ? 'La confirmación de contraseña no coincide con la contraseña ingresada.' : null,
+      },
+    }
+  }
+
+  const {
+    datos: formulario,
+    errores: erroresCampos,
+    cambiarCampo,
+    validar,
+  } = useFormularioValidado<FormularioRegistro>(inicial, obtenerReglas)
   const { error, cargando, enviar, setError } = useEnvio()
 
-  const obtenerReglas = (actual: FormularioRegistro): Record<keyof FormularioRegistro, ReglaCampo> => ({
-    useremail: {
-      etiqueta: 'Correo electrónico',
-      requerido: true,
-      tipo: 'correo',
-      maxLength: 120,
-    },
-    username: {
-      etiqueta: 'Nombre de usuario',
-      requerido: true,
-      minLength: 3,
-      maxLength: 80,
-    },
-    userpswd: {
-      etiqueta: 'Contraseña',
-      requerido: true,
-      tipo: 'contrasena',
-    },
-    confirmar: {
-      etiqueta: 'Confirmar contraseña',
-      requerido: true,
-      personalizado: (valor) =>
-        valor !== actual.userpswd ? 'La confirmación de contraseña no coincide con la contraseña ingresada.' : null,
-    },
-  })
-
   const cambiar = (campo: keyof FormularioRegistro) => (evento: ChangeEvent<HTMLInputElement>) => {
-    const valor = evento.target.value
     setError('')
-    const siguiente = { ...formulario, [campo]: valor }
-    setFormulario(siguiente)
-
-    if (erroresCampos[campo]) {
-      const reglas = obtenerReglas(siguiente)
-      const msg = validarCampo(valor, reglas[campo])
-      setErroresCampos((actual) => {
-        const copia = { ...actual }
-        if (msg) copia[campo] = msg
-        else delete copia[campo]
-        return copia
-      })
-    }
+    cambiarCampo(campo, evento.target.value)
   }
 
   const hacerRegistro = (evento: FormEvent<HTMLFormElement>) =>
     enviar(evento, async () => {
-      const validacion = validarFormulario(formulario, obtenerReglas(formulario))
-      setErroresCampos(validacion)
-      if (Object.keys(validacion).length > 0) {
+      if (!validar()) {
         return
       }
 

@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import app from './app.js';
 import db from './Configs/db.js';
+import { aplicarMigraciones } from './Configs/migraciones.js';
 import { sembrarDatosIniciales, sembrarFuncionesFaltantes } from './Configs/seedInicial.js';
 import "./Model/Producto.js";
 import "./Model/Carrito.js";
@@ -19,6 +20,9 @@ db.authenticate()
   })
   .then(async () => {
     console.log('Modelos sincronizados con la base de datos');
+
+    // Agrega las columnas de soft-delete en bases que ya existían.
+    await aplicarMigraciones();
 
     const datosInicialesCreados = await sembrarDatosIniciales();
     if (datosInicialesCreados) {

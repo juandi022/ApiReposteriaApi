@@ -28,6 +28,7 @@
     "src/auth/**/*",
     "src/componentes/**/*",
     "src/hooks/**/*",
+    "src/Utils/formato.ts",
     "src/paginas/**/*",
     "src/interfaces/**/*",
     "src/Services/usuarioService.ts",

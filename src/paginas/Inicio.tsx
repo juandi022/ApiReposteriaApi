@@ -4,6 +4,8 @@ import { useAuth } from '../auth/authContext'
 import { ROLES_ADMINISTRADOR, tieneRol } from '../auth/roles'
 import LayoutPanel from '../componentes/LayoutPanel'
 import { gruposVisibles } from '../componentes/navegacion'
+import { EncabezadoPagina } from '../componentes/EncabezadoPagina'
+import { TarjetaResumen } from '../componentes/TarjetaResumen'
 
 export default function Inicio() {
   const { usuario } = useAuth()
@@ -21,31 +23,20 @@ export default function Inicio() {
 
   return (
     <LayoutPanel titulo="Inicio">
-      <div className="page-heading">
-        <div>
-          <span className="eyebrow">{esAdministrador ? 'ADMINISTRACIÓN' : 'TIENDA'}</span>
-          <h1>¡Bienvenido, {usuario?.username ?? 'invitado'}!</h1>
-          <p>
-            {esAdministrador
-              ? 'Administra productos, pedidos y usuarios desde un solo lugar.'
-              : 'Explora el catálogo y realiza tus compras.'}
-          </p>
-        </div>
-      </div>
+      <EncabezadoPagina
+        etiqueta={esAdministrador ? 'ADMINISTRACIÓN' : 'TIENDA'}
+        titulo={`¡Bienvenido, ${usuario?.username ?? 'invitado'}!`}
+        descripcion={
+          esAdministrador
+            ? 'Administra productos, pedidos y usuarios desde un solo lugar.'
+            : 'Explora el catálogo y realiza tus compras.'
+        }
+      />
 
       <div className="info-grid">
-        <div className="summary-card">
-          <div className="summary-icon"><UserRound size={20} /></div>
-          <div><span>Usuario</span><strong>{usuario?.username ?? '—'}</strong></div>
-        </div>
-        <div className="summary-card">
-          <div className="summary-icon"><Mail size={20} /></div>
-          <div><span>Correo</span><strong>{usuario?.useremail ?? '—'}</strong></div>
-        </div>
-        <div className="summary-card">
-          <div className="summary-icon green"><ShieldCheck size={20} /></div>
-          <div><span>Rol</span><strong>{roles}</strong></div>
-        </div>
+        <TarjetaResumen icono={UserRound} etiqueta="Usuario" valor={usuario?.username ?? '—'} />
+        <TarjetaResumen icono={Mail} etiqueta="Correo" valor={usuario?.useremail ?? '—'} />
+        <TarjetaResumen icono={ShieldCheck} etiqueta="Rol" valor={roles} verde />
       </div>
 
       <nav className="modulos" aria-label="Módulos de la repostería">

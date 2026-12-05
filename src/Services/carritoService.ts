@@ -4,6 +4,7 @@ import type {
   RespuestaCarrito,
   RespuestaConfirmarCompra,
   RespuestaMetodosPago,
+  RespuestaMisCompras,
   RespuestaPedidosAdmin,
 } from '../interfaces/Carrito'
 
@@ -59,13 +60,16 @@ export const carritoService = {
   agregar: (id_producto: number, cantidad = 1) =>
     peticion<{ mensaje: string }>('', 'POST', { id_producto, cantidad }),
 
-  /** PUT /api/carrito/quitar/:id. Resta 1; si queda en 0, elimina la fila. */
+  /** PUT /api/carrito/quitar/:id. Resta 1; al llegar a 0 la fila pasa a Inactivo. */
   quitarUno: (id_detalle_carrito: number) =>
     peticion<{ mensaje: string }>(`/quitar/${id_detalle_carrito}`, 'PUT'),
 
-  /** DELETE /api/carrito/:id. Elimina la fila completa. */
+  /** DELETE /api/carrito/:id. Borrado lógico: la fila pasa a Inactivo. */
   eliminar: (id_detalle_carrito: number) =>
     peticion<{ mensaje: string }>(`/${id_detalle_carrito}`, 'DELETE'),
+
+  /** GET /api/carrito/mis-compras: historial persistente del usuario. */
+  misCompras: () => peticion<RespuestaMisCompras>('/mis-compras'),
 
   /** GET /api/carrito/metodos-pago */
   metodosPago: () => peticion<RespuestaMetodosPago>('/metodos-pago'),

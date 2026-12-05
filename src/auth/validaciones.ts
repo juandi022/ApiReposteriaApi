@@ -150,16 +150,17 @@ export function validarCampo(valorRaw: unknown, regla: ReglaCampo): string | nul
   return null
 }
 
-export function validarFormulario<T extends Record<string, unknown>>(
+export function validarFormulario<T extends object>(
   datos: T,
   reglas: Partial<Record<keyof T, ReglaCampo>>,
 ): Record<string, string> {
   const errores: Record<string, string> = {}
+  const fuente = datos as Record<string, unknown>
 
   for (const clave of Object.keys(reglas) as Array<keyof T>) {
     const regla = reglas[clave]
     if (!regla) continue
-    const mensaje = validarCampo(datos[clave], regla)
+    const mensaje = validarCampo(fuente[clave as string], regla)
     if (mensaje) {
       errores[String(clave)] = mensaje
     }

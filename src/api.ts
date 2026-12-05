@@ -172,23 +172,30 @@ export const iniciarSesion = (identificador: string, userpswd: string) => {
   })
 }
 
-export const registro = (useremail: string, username: string, userpswd: string) =>
-  api<unknown>('/registro', { method: 'POST', body: { useremail, username, userpswd }, token: null })
+export interface DatosRegistro {
+  useremail: string
+  username: string
+  userpswd: string
+}
 
-export const enviarPin = (username: string, useremail: string) =>
-  api<unknown>('/enviar-pin', { method: 'POST', body: { username, useremail }, token: null })
+export const registro = (datos: DatosRegistro) =>
+  api<unknown>('/registro', { method: 'POST', body: datos, token: null })
 
-export const actualizarContrasena = (
-  username: string,
-  useremail: string,
-  pin: string,
-  userpswdNueva: string,
-) =>
-  api<unknown>('/actualizar-contrasena', {
-    method: 'POST',
-    body: { username, useremail, pin, userpswdNueva },
-    token: null,
-  })
+export interface DatosEnvioPin {
+  username: string
+  useremail: string
+}
+
+export const enviarPin = (datos: DatosEnvioPin) =>
+  api<unknown>('/enviar-pin', { method: 'POST', body: datos, token: null })
+
+export interface DatosActualizarContrasena extends DatosEnvioPin {
+  pin: string
+  userpswdNueva: string
+}
+
+export const actualizarContrasena = (datos: DatosActualizarContrasena) =>
+  api<unknown>('/actualizar-contrasena', { method: 'POST', body: datos, token: null })
 
 export const obtenerPerfil = () => api<{ usuario?: UsuarioSesion }>('/perfil')
 export const cerrarSesion = () => api<unknown>('/cerrarsesion', { method: 'POST' })

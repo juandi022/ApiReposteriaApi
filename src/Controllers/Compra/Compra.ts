@@ -3,7 +3,7 @@ import { validationResult } from "express-validator";
 import { QueryTypes, Transaction, UniqueConstraintError } from "sequelize";
 import db from "../../Configs/db.js";
 import Compra, { EstadoCompra } from "../../Model/Compra.js";
-import DetalleCompra from "../../Model/DetalleCompra.js";
+import DetalleCompra, { EstadoDetalleCompra } from "../../Model/DetalleCompra.js";
 import Proveedor, { EstadoProveedor } from "../../Model/Proveedor.js";
 import { enviarCorreo } from "../../Configs/correo.js";
 import { correoCompra } from "../../Services/correoCompra.js";
@@ -33,10 +33,13 @@ const manejarError = (res: Response, error: unknown, mensaje: string): Response 
     return res.status(500).json({ error: mensaje });
 };
 
-// Suma los detalles y actualiza subtotal, impuesto y total de la compra
+// Suma los detalles activos y actualiza subtotal, impuesto y total de la compra
 const recalcularTotales = async (idCompra: number, t: Transaction): Promise<void> => {
     const subtotal = Number(await DetalleCompra.sum('subtotal', {
-        where: { id_compra: idCompra },
+        where: {
+            id_compra: idCompra,
+            estado: EstadoDetalleCompra.ACTIVO,
+        },
         transaction: t
     })) || 0;
 
@@ -114,13 +117,14 @@ export const obtenerCompraPorId = async (req: Request, res: Response): Promise<R
             return res.status(404).json({ error: 'No se encontró esa compra' });
         }
 
-        // El nombre del producto se trae con SQL directo porque el modelo de productos es de otro módulo
+        // El nombre del producto se trae con SQL directo porque el modelo de productos es de otro módulo.
+        // Solo se muestran detalles activos: los "quitados" quedan inactivados (soft-delete).
         const detalles = await db.query(
             `SELECT d.id_detalle_compra, d.id_compra, d.id_producto, p.nombre AS producto,
                     d.cantidad, d.costo_unitario, d.subtotal
              FROM detalle_compra d
              INNER JOIN productos p ON d.id_producto = p.id_producto
-             WHERE d.id_compra = :id_compra
+             WHERE d.id_compra = :id_compra AND d.estado = 'Activo'
              ORDER BY d.id_detalle_compra ASC`,
             { replacements: { id_compra: Number(id) }, type: QueryTypes.SELECT }
         );
@@ -255,23 +259,53 @@ export const agregarDetalle = async (req: Request, res: Response): Promise<Respo
         const resultado = await db.transaction(async (t) => {
             await obtenerCompraBorrador(Number(id), t);
 
+            // Solo productos activos: los inactivados siguen en la base pero
+            // no pueden usarse en compras nuevas.
             const producto = await db.query(
-                'SELECT id_producto FROM productos WHERE id_producto = :id_producto',
+                'SELECT id_producto, estado FROM productos WHERE id_producto = :id_producto',
                 { replacements: { id_producto: Number(id_producto) }, type: QueryTypes.SELECT, transaction: t }
-            );
+            ) as Array<{ id_producto: number; estado: number | boolean }>;
 
             if (producto.length === 0) {
                 throw new ErrorNegocio(404, 'El producto indicado no existe');
             }
 
+            if (!Number(producto[0].estado)) {
+                throw new ErrorNegocio(400, 'El producto indicado está inactivo. Reactívalo antes de usarlo en una compra');
+            }
+
             const subtotalDetalle = Number(cantidad) * Number(costo_unitario);
+
+            // Si el producto ya tiene una fila inactiva en esta compra, se
+            // reactiva en lugar de duplicarla (soft-delete estándar).
+            const inactiva = await DetalleCompra.findOne({
+                where: {
+                    id_compra: Number(id),
+                    id_producto: Number(id_producto),
+                    estado: EstadoDetalleCompra.INACTIVO,
+                },
+                transaction: t,
+            });
+
+            if (inactiva) {
+                inactiva.cantidad = Number(cantidad);
+                inactiva.costo_unitario = Number(costo_unitario).toFixed(2);
+                inactiva.subtotal = subtotalDetalle.toFixed(2);
+                inactiva.estado = EstadoDetalleCompra.ACTIVO;
+                await inactiva.save({ transaction: t });
+
+                await recalcularTotales(Number(id), t);
+                const compraReact = await Compra.findByPk(Number(id), { transaction: t });
+                return { detalle: inactiva, compra: compraReact };
+            }
 
             const detalle = await DetalleCompra.create({
                 id_compra: Number(id),
                 id_producto: Number(id_producto),
                 cantidad: Number(cantidad),
                 costo_unitario: Number(costo_unitario).toFixed(2),
-                subtotal: subtotalDetalle.toFixed(2)
+                subtotal: subtotalDetalle.toFixed(2),
+                estado: EstadoDetalleCompra.ACTIVO
             }, { transaction: t });
 
             await recalcularTotales(Number(id), t);
@@ -300,20 +334,29 @@ export const eliminarDetalle = async (req: Request, res: Response): Promise<Resp
         const compra = await db.transaction(async (t) => {
             await obtenerCompraBorrador(Number(id), t);
 
-            const eliminados = await DetalleCompra.destroy({
-                where: { id_detalle_compra: Number(id_detalle), id_compra: Number(id) },
-                transaction: t
-            });
+            // Soft-delete estándar: la fila pasa a Inactivo, nunca se borra,
+            // para no romper referencias ni perder trazabilidad.
+            const [actualizados] = await DetalleCompra.update(
+                { estado: EstadoDetalleCompra.INACTIVO },
+                {
+                    where: {
+                        id_detalle_compra: Number(id_detalle),
+                        id_compra: Number(id),
+                        estado: EstadoDetalleCompra.ACTIVO,
+                    },
+                    transaction: t
+                }
+            );
 
-            if (eliminados === 0) {
-                throw new ErrorNegocio(404, 'No se encontró ese detalle en la compra indicada');
+            if (actualizados === 0) {
+                throw new ErrorNegocio(404, 'No se encontró ese detalle activo en la compra indicada');
             }
 
             await recalcularTotales(Number(id), t);
             return Compra.findByPk(Number(id), { transaction: t });
         });
 
-        return res.json({ message: 'Detalle eliminado correctamente', compra });
+        return res.json({ message: 'Detalle inactivado correctamente. El registro se conserva como histórico', compra });
     }
     catch (error) {
         return manejarError(res, error, 'Error al eliminar el detalle de la compra');
@@ -343,7 +386,10 @@ export const confirmarCompra = async (req: Request, res: Response): Promise<Resp
             }
 
             const detalles = await DetalleCompra.findAll({
-                where: { id_compra: Number(id) },
+                where: {
+                    id_compra: Number(id),
+                    estado: EstadoDetalleCompra.ACTIVO,
+                },
                 transaction: t
             });
 
@@ -352,9 +398,12 @@ export const confirmarCompra = async (req: Request, res: Response): Promise<Resp
             }
 
             for (const detalle of detalles) {
+                // Solo se actualiza el stock. El estado del producto no se toca:
+                // un producto inactivado sigue inactivo hasta que el
+                // administrador lo reactive desde el catálogo (soft-delete).
                 await db.query(
                     `UPDATE productos
-                     SET stock = stock + :cantidad, estado = 1
+                     SET stock = stock + :cantidad
                      WHERE id_producto = :id_producto`,
                     {
                         replacements: { cantidad: detalle.cantidad, id_producto: detalle.id_producto },

@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import morgan from 'morgan';
+import db from './Configs/db.js';
 import rutasFunciones from "./Routes/Funcion/rutasFunciones.js";
 import rutasRoles from "./Routes/Rol/rutasRoles.js";
 import rutasUsuarios from './Routes/Usuario/rutasUsuarios.js';
@@ -19,6 +20,18 @@ const app = express();
 app.use(express.json());
 app.use(cors());
 app.use(morgan('combined'));
+
+// Sondeo de vida: lo usan UptimeRobot y los monitores para evitar que
+// el servicio "duerma". Responde 200 solo si la base de datos contesta.
+app.get('/api/health', async (_req, res) => {
+    try {
+        await db.query('SELECT 1');
+        res.json({ ok: true, db: 'up' });
+    } catch {
+        res.status(503).json({ ok: false, db: 'down' });
+    }
+});
+
 app.use('/api/usuarios', rutasUsuarios);
 app.use('/api/funciones', rutasFunciones);
 app.use('/api/roles', rutasRoles);

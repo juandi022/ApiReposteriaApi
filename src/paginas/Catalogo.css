@@ -67,11 +67,8 @@
 .cart-total strong{font:800 20px Manrope,sans-serif;color:#000}
 .cart-foot small{font-size:10px;color:#999999;text-align:center}
 .cart-pay{border:1px solid #e6e6e6;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;background:#fafafa}
-.pay-select{display:flex;flex-direction:column;gap:5px}
-.pay-select span{font-size:10px;font-weight:700;letter-spacing:.6px;color:#6b452a;text-transform:uppercase}
-.pay-select select{width:100%;border:1px solid #bebebe;border-radius:7px;padding:8px 10px;font:inherit;font-size:12px;color:#000;background:#fff;outline:none}
-.pay-select select:focus{border-color:#999999}
-.pay-options{display:flex;gap:14px;flex-wrap:wrap}
-.pay-options label{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:#4b362f;cursor:pointer}
-.pay-options input{accent-color:#8a4d2d}
+.pay-method{display:flex;align-items:flex-start;gap:10px}
+.pay-method-icon{flex-shrink:0;width:34px;height:34px;border-radius:8px;background:#fff2d9;color:#b57600;display:grid;place-items:center}
+.pay-method b{display:block;font-size:12px;color:#000}
+.pay-method small{display:block;font-size:10px;color:#999999;margin-top:2px}
 a.nav-item{text-decoration:none}

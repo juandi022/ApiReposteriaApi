@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
-import { ArrowLeft, Eye, ImagePlus, Package, Pencil, Plus, RefreshCw, Search, ShoppingCart, X, Store } from 'lucide-react'
+import { ArrowLeft, Eye, ImagePlus, Package, Pencil, Plus, RefreshCw, Search, ShoppingCart, Trash2, X } from 'lucide-react'
 import { useAuth } from '../auth/authContext'
-import { Link, useSearchParams } from 'react-router-dom'
+import { ROLES_ADMINISTRADOR, tieneRol } from '../auth/roles'
+import { validarCampo, validarFormulario, type ReglaCampo } from '../auth/validaciones'
+import { useSearchParams } from 'react-router-dom'
+import LayoutPanel from '../componentes/LayoutPanel'
+import { AlertaValidacion, CampoValidado } from '../componentes/Validacion'
 import { catalogoService, moneda, urlImagen, validarImagen } from '../Services/catalogoService'
 import { useCarrito } from '../hooks/useCarrito'
 import PanelCarrito from '../componentes/PanelCarrito.tsx'
@@ -15,21 +19,35 @@ type Formulario = { nombre: string; descripcion: string; precio: string; stock: 
 
 const inicial: Formulario = { nombre: '', descripcion: '', precio: '', stock: '0' }
 
-const ROL_ADMIN = 'ADM'
-
-const datosSesion = (usuario: unknown) => {
-  const u = usuario as { username?: string; roles?: string[] } | null
-  return {
-    nombre: u?.username ?? 'Invitado',
-    esAdmin: (u?.roles ?? []).some((r) => r.toUpperCase() === ROL_ADMIN),
-    estaLogueado: !!u,
-  }
+const REGLAS_PRODUCTO: Record<keyof Formulario, ReglaCampo> = {
+  nombre: {
+    etiqueta: 'Nombre del producto',
+    requerido: true,
+    minLength: 2,
+    maxLength: 150,
+  },
+  precio: {
+    etiqueta: 'Precio',
+    requerido: true,
+    tipo: 'numero',
+    min: 0.01,
+  },
+  stock: {
+    etiqueta: 'Stock',
+    requerido: true,
+    tipo: 'entero',
+    min: 0,
+  },
+  descripcion: {
+    etiqueta: 'Descripción',
+    maxLength: 255,
+  },
 }
 
 export default function Catalogo() {
   const { usuario } = useAuth()
-  const { nombre: nombreUsuario, esAdmin, estaLogueado } = datosSesion(usuario)
-  const puedeComprar = estaLogueado && !esAdmin
+  const esAdmin = tieneRol(usuario?.roles, ROLES_ADMINISTRADOR)
+  const puedeComprar = Boolean(usuario) && !esAdmin
   const carrito = useCarrito(puedeComprar)
   const [carritoAbierto, setCarritoAbierto] = useState(false)
   const [parametros] = useSearchParams()
@@ -38,6 +56,7 @@ export default function Catalogo() {
   const [pantalla, setPantalla] = useState<Pantalla>('lista')
   const [seleccionado, setSeleccionado] = useState<Producto | null>(null)
   const [form, setForm] = useState<Formulario>(inicial)
+  const [erroresCampos, setErroresCampos] = useState<Record<string, string>>({})
   const [archivo, setArchivo] = useState<File | null>(null)
   const [vistaPrevia, setVistaPrevia] = useState<string | null>(null)
   const [busqueda, setBusqueda] = useState('')
@@ -65,9 +84,9 @@ export default function Catalogo() {
     if (!pago) return
 
     const mensajes: Record<string, string> = {
-      aprobado: 'Pago aprobado. Tu pedido fue confirmado y el stock actualizado.',
-      rechazado: 'El pago fue rechazado. Tu carrito sigue activo.',
-      cancelado: 'Cancelaste el pago. Tu carrito sigue activo.',
+      aprobado: 'Pago aprobado en PayPal. Tu pedido fue confirmado y el stock actualizado.',
+      rechazado: 'El pago fue rechazado por PayPal. Tu carrito sigue activo.',
+      cancelado: 'Cancelaste el pago en PayPal. Tu carrito sigue activo.',
       'sin-stock': 'El pago se aprobó, pero ya no hay stock suficiente. Contacta al administrador.',
       error: 'No se pudo procesar el pago con PayPal. Inténtalo nuevamente.',
     }
@@ -75,8 +94,13 @@ export default function Catalogo() {
     const texto = mensajes[pago]
     if (!texto) return
 
-    if (pago === 'aprobado') setMensaje(texto)
-    else setError(texto)
+    if (pago === 'aprobado') {
+      setMensaje(texto)
+      void cargar()
+      void carrito.recargar(false)
+    } else {
+      setError(texto)
+    }
   }, [parametros])
 
   // Vista previa de la imagen elegida (se libera la URL al cambiar o desmontar)
@@ -92,11 +116,27 @@ export default function Catalogo() {
     [productos, busqueda],
   )
 
+  function actualizarCampo(campo: keyof Formulario, valor: string) {
+    setError('')
+    const siguiente = { ...form, [campo]: valor }
+    setForm(siguiente)
+    if (erroresCampos[campo]) {
+      const msg = validarCampo(valor, REGLAS_PRODUCTO[campo])
+      setErroresCampos((actual) => {
+        const copia = { ...actual }
+        if (msg) copia[campo] = msg
+        else delete copia[campo]
+        return copia
+      })
+    }
+  }
+
   function abrir(tipo: Pantalla, producto?: Producto) {
     // La UI oculta estas opciones a los clientes; el backend igual las rechaza con 403.
     if ((tipo === 'agregar' || tipo === 'modificar') && !esAdmin) return
     setError('')
     setMensaje('')
+    setErroresCampos({})
     setArchivo(null)
     setSeleccionado(producto ?? null)
     setForm(
@@ -136,16 +176,21 @@ export default function Catalogo() {
       window.location.href = respuesta.aprobacionUrl
       return 'Redirigiendo a PayPal...'
     }
+    await cargar()
     return respuesta.mensaje
   }
 
   async function guardar(e: FormEvent) {
     e.preventDefault()
-    setGuardando(true)
     setError('')
+
+    const validacion = validarFormulario(form, REGLAS_PRODUCTO)
+    setErroresCampos(validacion)
+    if (Object.keys(validacion).length > 0) return
+
+    setGuardando(true)
     try {
       if (pantalla === 'agregar') {
-        // 1) se crea el producto (JSON) y 2) se sube la imagen aparte (multipart)
         const nuevo = await catalogoService.crear({
           nombre: form.nombre.trim(),
           descripcion: form.descripcion.trim() || undefined,
@@ -162,9 +207,16 @@ export default function Catalogo() {
         }
         setMensaje(aviso)
       } else if (pantalla === 'modificar' && seleccionado) {
-        // Hoy el backend solo permite cambiar la imagen de un producto existente.
-        if (archivo) await catalogoService.subirImagen(seleccionado.id_producto, archivo)
-        setMensaje('Imagen actualizada correctamente.')
+        await catalogoService.actualizar(seleccionado.id_producto, {
+          nombre: form.nombre.trim(),
+          descripcion: form.descripcion.trim() || null,
+          precio: Number(form.precio),
+          stock: Number(form.stock) || 0,
+        })
+        if (archivo) {
+          await catalogoService.subirImagen(seleccionado.id_producto, archivo)
+        }
+        setMensaje('Producto actualizado correctamente.')
       }
       await cargar()
       setPantalla('lista')
@@ -172,6 +224,23 @@ export default function Catalogo() {
       setError(err instanceof Error ? err.message : 'No se pudo guardar el producto.')
     } finally {
       setGuardando(false)
+    }
+  }
+
+  async function inactivarProducto(producto: Producto) {
+    if (!esAdmin) return
+    if (!window.confirm(`¿Inactivar el producto "${producto.nombre}"? Pasará a estado inactivo sin borrarse de la base de datos.`)) {
+      return
+    }
+    setError('')
+    setMensaje('')
+    try {
+      await catalogoService.eliminar(producto.id_producto)
+      setMensaje(`El producto "${producto.nombre}" pasó a estado Inactivo.`)
+      await cargar()
+      if (pantalla !== 'lista') setPantalla('lista')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo inactivar el producto.')
     }
   }
 
@@ -184,7 +253,6 @@ export default function Catalogo() {
   }
 
   const esFormulario = pantalla === 'agregar' || pantalla === 'modificar'
-  const soloImagen = pantalla === 'modificar'
   const titulo =
     pantalla === 'agregar' ? 'Agregar producto'
     : pantalla === 'modificar' ? 'Modificar producto'
@@ -210,36 +278,15 @@ export default function Catalogo() {
   }
 
   return (
-    <div className="admin-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-mark"><Store size={23} /></div>
-          <div><strong>Repostería</strong><span>{esAdmin ? 'Panel administrativo' : 'Tienda'}</span></div>
-        </div>
-        <div className="side-label">MENÚ PRINCIPAL</div>
-        <div className="nav-item active"><Package size={18} /> Catálogo</div>
-        <Link className="nav-item" to="/"><ArrowLeft size={18} /> Volver al inicio</Link>
-        <div className="sidebar-bottom">
-          <div className="avatar">{nombreUsuario.charAt(0).toUpperCase()}</div>
-          <div><strong>{nombreUsuario}</strong><span>{esAdmin ? 'Administrador' : estaLogueado ? 'Cliente' : 'Visitante'}</span></div>
-        </div>
-      </aside>
-
-      <main className="main-content">
-        <header className="topbar">
-          <div><span className="breadcrumb">{esAdmin ? 'Administración' : 'Tienda'} /</span> <strong>Catálogo</strong></div>
-          <div className="topbar-right">
-            {puedeComprar && (
-              <button className="cart-btn" onClick={() => setCarritoAbierto(true)}>
-                <ShoppingCart size={18} /> Carrito
-                {carrito.cantidadTotal > 0 && <b className="cart-badge">{carrito.cantidadTotal}</b>}
-              </button>
-            )}
-            <span className="top-status"><span /> Sistema de gestión</span>
-          </div>
-        </header>
-
-        <section className="page-content">
+    <LayoutPanel
+      titulo="Catálogo"
+      acciones={puedeComprar && (
+        <button className="cart-btn" onClick={() => setCarritoAbierto(true)}>
+          <ShoppingCart size={18} /> Carrito
+          {carrito.cantidadTotal > 0 && <b className="cart-badge">{carrito.cantidadTotal}</b>}
+        </button>
+      )}
+    >
           {pantalla === 'lista' ? (
             <>
               <div className="page-heading">
@@ -286,7 +333,10 @@ export default function Catalogo() {
                           <div className="product-actions">
                             <button className="secondary-btn" onClick={() => abrir('detalle', p)}><Eye size={15} /> Ver detalle</button>
                             {esAdmin && (
-                              <button className="icon-btn" title="Modificar" onClick={() => abrir('modificar', p)}><Pencil size={16} /></button>
+                              <>
+                                <button className="icon-btn" title="Modificar" onClick={() => abrir('modificar', p)}><Pencil size={16} /></button>
+                                <button className="icon-btn" title="Inactivar" onClick={() => void inactivarProducto(p)}><Trash2 size={16} /></button>
+                              </>
                             )}
                             {puedeComprar && botonCarrito(p)}
                           </div>
@@ -313,28 +363,93 @@ export default function Catalogo() {
                   <button className="close-btn" onClick={() => setPantalla('lista')}><X size={19} /></button>
                 </div>
 
-                {error && <div className="alert error">{error}</div>}
-                {mensaje && pantalla === 'detalle' && <div className="alert success">{mensaje}</div>}
+                <AlertaValidacion
+                  error={error}
+                  errores={erroresCampos}
+                  aviso={pantalla === 'detalle' ? mensaje : undefined}
+                />
 
                 {esFormulario ? (
-                  <form onSubmit={guardar}>
+                  <form onSubmit={guardar} noValidate>
                     <div className="form-grid">
-                      <label>Nombre del producto
-                        <input required maxLength={150} disabled={soloImagen} value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} placeholder="Ej. Pastel de chocolate" />
-                      </label>
-                      <label>Precio
-                        <input required type="number" min={0} step="0.01" disabled={soloImagen} value={form.precio} onChange={(e) => setForm({ ...form, precio: e.target.value })} placeholder="0.00" />
-                      </label>
-                      <label>Stock
-                        <input type="number" min={0} step={1} disabled={soloImagen} value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} />
-                      </label>
-                      <label>Imagen (JPG o PNG, máx. 5 MB)
-                        <input className="file-input" type="file" accept="image/jpeg,image/png" onChange={elegirArchivo} />
-                      </label>
-                      <label className="full">Descripción
-                        <textarea maxLength={255} rows={3} disabled={soloImagen} value={form.descripcion} onChange={(e) => setForm({ ...form, descripcion: e.target.value })} placeholder="Ej. Pastel de 8 porciones" />
-                        <small>{form.descripcion.length}/255 caracteres</small>
-                      </label>
+                      <CampoValidado
+                        id="producto-nombre"
+                        etiqueta="Nombre del producto"
+                        requerido
+                        error={erroresCampos.nombre}
+                      >
+                        <input
+                          id="producto-nombre"
+                          maxLength={150}
+                          value={form.nombre}
+                          onChange={(e) => actualizarCampo('nombre', e.target.value)}
+                          placeholder="Ej. Pastel de chocolate"
+                        />
+                      </CampoValidado>
+
+                      <CampoValidado
+                        id="producto-precio"
+                        etiqueta="Precio (L.)"
+                        requerido
+                        error={erroresCampos.precio}
+                      >
+                        <input
+                          id="producto-precio"
+                          type="number"
+                          min={0.01}
+                          step="0.01"
+                          value={form.precio}
+                          onChange={(e) => actualizarCampo('precio', e.target.value)}
+                          placeholder="0.00"
+                        />
+                      </CampoValidado>
+
+                      <CampoValidado
+                        id="producto-stock"
+                        etiqueta="Stock inicial"
+                        requerido
+                        error={erroresCampos.stock}
+                      >
+                        <input
+                          id="producto-stock"
+                          type="number"
+                          min={0}
+                          step={1}
+                          value={form.stock}
+                          onChange={(e) => actualizarCampo('stock', e.target.value)}
+                        />
+                      </CampoValidado>
+
+                      <CampoValidado
+                        id="producto-imagen"
+                        etiqueta="Imagen (JPG o PNG, máx. 5 MB)"
+                      >
+                        <input
+                          id="producto-imagen"
+                          className="file-input"
+                          type="file"
+                          accept="image/jpeg,image/png"
+                          onChange={elegirArchivo}
+                        />
+                      </CampoValidado>
+
+                      <CampoValidado
+                        id="producto-descripcion"
+                        etiqueta="Descripción"
+                        className="full"
+                        error={erroresCampos.descripcion}
+                        ayuda={`${form.descripcion.length}/255 caracteres`}
+                      >
+                        <textarea
+                          id="producto-descripcion"
+                          maxLength={255}
+                          rows={3}
+                          value={form.descripcion}
+                          onChange={(e) => actualizarCampo('descripcion', e.target.value)}
+                          placeholder="Ej. Pastel de 8 porciones"
+                        />
+                      </CampoValidado>
+
                       <div className="full image-preview">
                         {vistaPrevia || (seleccionado && urlImagen(seleccionado.imagen)) ? (
                           <img src={vistaPrevia ?? urlImagen(seleccionado!.imagen)!} alt="Vista previa" />
@@ -343,14 +458,9 @@ export default function Catalogo() {
                         )}
                       </div>
                     </div>
-                    {soloImagen && (
-                      <div className="privacy-note" style={{ marginTop: 16 }}>
-                        Por ahora solo se puede cambiar la imagen: el backend aún no tiene un endpoint para actualizar los demás datos.
-                      </div>
-                    )}
                     <div className="form-actions">
                       <button type="button" className="secondary-btn" onClick={() => setPantalla('lista')}>Cancelar</button>
-                      <button className="primary-btn" type="submit" disabled={guardando || (soloImagen && !archivo)}>
+                      <button className="primary-btn" type="submit" disabled={guardando}>
                         {guardando ? 'Guardando...' : 'Guardar producto'}
                       </button>
                     </div>
@@ -366,7 +476,12 @@ export default function Catalogo() {
                       {esAdmin && <div><span>Código de producto</span><strong>#{seleccionado.id_producto}</strong></div>}
                       <div className="form-actions">
                         <button className="secondary-btn" onClick={() => setPantalla('lista')}>Cerrar</button>
-                        {esAdmin && <button className="primary-btn" onClick={() => abrir('modificar', seleccionado)}><Pencil size={16} /> Modificar</button>}
+                        {esAdmin && (
+                          <>
+                            <button className="primary-btn" onClick={() => abrir('modificar', seleccionado)}><Pencil size={16} /> Modificar</button>
+                            <button className="delete-btn" onClick={() => void inactivarProducto(seleccionado)}><Trash2 size={16} /> Inactivar</button>
+                          </>
+                        )}
                         {puedeComprar && botonCarrito(seleccionado)}
                       </div>
                     </div>
@@ -375,9 +490,6 @@ export default function Catalogo() {
               </div>
             </div>
           )}
-        </section>
-      </main>
-
       {puedeComprar && (
         <PanelCarrito
           abierto={carritoAbierto}
@@ -395,6 +507,6 @@ export default function Catalogo() {
           onConfirmar={confirmarCompra}
         />
       )}
-    </div>
+    </LayoutPanel>
   )
 }

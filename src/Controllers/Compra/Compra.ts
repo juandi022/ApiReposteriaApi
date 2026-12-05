@@ -227,14 +227,14 @@ export const eliminarCompra = async (req: Request, res: Response): Promise<Respo
             }
 
             if (compra.estado !== EstadoCompra.BORRADOR) {
-                throw new ErrorNegocio(409, 'Solo se pueden eliminar compras en borrador');
+                throw new ErrorNegocio(409, 'Solo se pueden anular compras en borrador');
             }
 
-            await DetalleCompra.destroy({ where: { id_compra: Number(id) }, transaction: t });
-            await compra.destroy({ transaction: t });
+            compra.estado = EstadoCompra.ANULADA;
+            await compra.save({ transaction: t });
         });
 
-        return res.json({ message: 'Compra eliminada correctamente' });
+        return res.json({ message: 'Compra anulada correctamente' });
     }
     catch (error) {
         return manejarError(res, error, 'Error al eliminar la compra');

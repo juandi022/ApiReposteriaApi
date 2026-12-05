@@ -1,5 +1,5 @@
 import { api, getToken } from '../api'
-import type { Producto, ProductoNuevo, RespuestaImagen } from '../interfaces/Producto'
+import type { Producto, ProductoActualizado, ProductoNuevo, RespuestaImagen } from '../interfaces/Producto'
 
 const BASE_URL = import.meta.env.VITE_API_URL || ''
 const BASE_API = '/api'
@@ -62,6 +62,27 @@ export const catalogoService = {
     })
     if (!producto) throw new Error('El servidor no devolvió el producto creado.')
     return producto
+  },
+
+  /** PUT /api/catalogo/actualizar?id= (requiere función CATALOGO_ACTUALIZAR). */
+  async actualizar(id: number, datos: ProductoActualizado): Promise<Producto> {
+    const producto = await api<Producto>(`/catalogo/actualizar?id=${id}`, {
+      method: 'PUT',
+      body: datos,
+      base: BASE_API,
+      textos,
+    })
+    if (!producto) throw new Error('El servidor no devolvió el producto actualizado.')
+    return producto
+  },
+
+  /** DELETE /api/catalogo/eliminar?id= (soft-delete: inactiva el producto). */
+  async eliminar(id: number): Promise<{ message: string; producto?: Producto }> {
+    return (await api<{ message: string; producto?: Producto }>(`/catalogo/eliminar?id=${id}`, {
+      method: 'DELETE',
+      base: BASE_API,
+      textos,
+    })) ?? { message: 'Producto inactivado correctamente.' }
   },
 
   /**

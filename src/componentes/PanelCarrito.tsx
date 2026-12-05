@@ -29,14 +29,13 @@ export default function PanelCarrito({
   abierto, items, metodos, cantidadTotal, total, cargando, ocupado, error,
   onCerrar, onMas, onMenos, onEliminar, onConfirmar,
 }: Props) {
-  const [metodo, setMetodo] = useState<MetodoPagoCodigo>('simulado')
-  const [aprobado, setAprobado] = useState(true)
+  const [metodo, setMetodo] = useState<MetodoPagoCodigo>('paypal')
   const [aviso, setAviso] = useState('')
 
-  // Si el método elegido deja de estar disponible, se vuelve al primero.
+  // Si el método elegido deja de estar disponible, se vuelve a PayPal.
   useEffect(() => {
     if (!metodos.some((m) => m.codigo === metodo)) {
-      setMetodo(metodos[0]?.codigo ?? 'simulado')
+      setMetodo(metodos[0]?.codigo ?? 'paypal')
     }
   }, [metodos, metodo])
 
@@ -54,7 +53,6 @@ export default function PanelCarrito({
     try {
       const respuesta = await onConfirmar({
         metodo_pago: metodo,
-        aprobado: metodo === 'simulado' ? aprobado : undefined,
       })
       if (respuesta) setAviso(respuesta)
     } catch {
@@ -136,19 +134,6 @@ export default function PanelCarrito({
               </label>
 
               {metodoActual && <small>{metodoActual.descripcion}</small>}
-
-              {metodo === 'simulado' && (
-                <div className="pay-options">
-                  <label>
-                    <input type="radio" checked={aprobado} disabled={ocupado} onChange={() => setAprobado(true)} />
-                    Pago aprobado
-                  </label>
-                  <label>
-                    <input type="radio" checked={!aprobado} disabled={ocupado} onChange={() => setAprobado(false)} />
-                    Pago rechazado
-                  </label>
-                </div>
-              )}
             </div>
           )}
 
@@ -157,10 +142,8 @@ export default function PanelCarrito({
             disabled={ocupado || items.length === 0}
             onClick={() => void confirmar()}
           >
-            {ocupado ? 'Procesando...' : metodo === 'paypal' ? 'Pagar con PayPal' : 'Confirmar compra'}
+            {ocupado ? 'Procesando...' : 'Pagar con PayPal'}
           </button>
-
-          {metodo === 'simulado' && <small>Pago de prueba: no se cobra dinero real.</small>}
         </footer>
       </aside>
     </div>

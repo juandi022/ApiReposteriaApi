@@ -39,7 +39,6 @@
 @media(max-width:600px){.product-grid{grid-template-columns:1fr 1fr;gap:10px;padding:14px}.product-actions .primary-btn{flex-basis:100%}}
 
 /* Botón y panel del carrito */
-.topbar-right{display:flex;align-items:center;gap:14px}
 .cart-btn{display:inline-flex;align-items:center;gap:8px;border:1px solid #bebebe;background:#fff;color:#4b362f;border-radius:8px;padding:8px 12px;font:700 12px Manrope,sans-serif;cursor:pointer}
 .cart-btn:hover{background:#e6e6e6}
 .cart-badge{background:#8a4d2d;color:#fff;border-radius:999px;font-size:10px;min-width:18px;height:18px;display:grid;place-items:center;padding:0 5px}

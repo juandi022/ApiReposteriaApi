@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { validationResult } from "express-validator";
 import Usuario from "../../Model/Usuario.js";
+import RolesUsuarios from "../../Model/RolesUsuarios.js";
 import bscrypt from "bcrypt";
 
 export const listarUsuarios = async (req: Request, res: Response): Promise<Response> => {
@@ -150,8 +151,13 @@ export const eliminarUsuario = async (req: Request, res: Response): Promise<Resp
             return res.status(404).json({ error: 'No se encontró ese usuario' });
         }
 
-        await usuario.destroy();
-        return res.json({ message: 'Usuario eliminado correctamente' });
+        usuario.userest = 'INA';
+        await usuario.save();
+        await RolesUsuarios.update(
+            { roleuserest: 'INA' },
+            { where: { usercod: usuario.usercod } }
+        );
+        return res.json({ message: 'Usuario inactivado correctamente' });
     }
     catch (error) {
         console.error('Error al eliminar el usuario: ', error);

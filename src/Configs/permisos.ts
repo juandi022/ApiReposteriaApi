@@ -43,6 +43,8 @@ export const FUNCIONES = {
 
     CATALOGO_LISTAR: '/api/catalogo',
     CATALOGO_GUARDAR: '/api/catalogo/guardar',
+    CATALOGO_ACTUALIZAR: '/api/catalogo/actualizar',
+    CATALOGO_ELIMINAR: '/api/catalogo/eliminar',
     CATALOGO_IMAGEN: '/api/catalogo/imagen',
     CATALOGO_OBTENER: '/api/catalogo/{id}',
 

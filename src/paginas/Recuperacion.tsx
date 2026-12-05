@@ -2,36 +2,65 @@ import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { enviarPin } from '../api'
 import { useEnvio } from '../auth/useEnvio'
-import { esCorreo } from '../auth/validaciones'
+import { validarCampo, validarFormulario, type ReglaCampo } from '../auth/validaciones'
 import Encabezado from '../componentes/Encabezado'
+import { AlertaValidacion, CampoValidado } from '../componentes/Validacion'
 
 interface FormularioRecuperacion {
   username: string
   useremail: string
 }
 
+const REGLAS_RECUPERACION: Record<keyof FormularioRecuperacion, ReglaCampo> = {
+  username: {
+    etiqueta: 'Nombre de usuario',
+    requerido: true,
+    minLength: 3,
+    maxLength: 80,
+  },
+  useremail: {
+    etiqueta: 'Correo electrónico',
+    requerido: true,
+    tipo: 'correo',
+    maxLength: 120,
+  },
+}
+
 export default function Recuperacion() {
   const navegar = useNavigate()
   const [formulario, setFormulario] = useState<FormularioRecuperacion>({ username: '', useremail: '' })
+  const [erroresCampos, setErroresCampos] = useState<Record<string, string>>({})
   const { error, cargando, enviar, setError } = useEnvio()
 
   const cambiar = (campo: keyof FormularioRecuperacion) => (evento: ChangeEvent<HTMLInputElement>) => {
+    const valor = evento.target.value
     setError('')
-    setFormulario((actual) => ({ ...actual, [campo]: evento.target.value }))
+    setFormulario((actual) => ({ ...actual, [campo]: valor }))
+    if (erroresCampos[campo]) {
+      const msg = validarCampo(valor, REGLAS_RECUPERACION[campo])
+      setErroresCampos((actual) => {
+        const copia = { ...actual }
+        if (msg) copia[campo] = msg
+        else delete copia[campo]
+        return copia
+      })
+    }
   }
 
   const hacerRecuperacion = (evento: FormEvent<HTMLFormElement>) =>
     enviar(evento, async () => {
+      const validacion = validarFormulario(formulario, REGLAS_RECUPERACION)
+      setErroresCampos(validacion)
+      if (Object.keys(validacion).length > 0) {
+        return
+      }
       const { username, useremail } = formulario
-      if (username.trim().length < 3) throw new Error('El usuario debe tener al menos 3 caracteres.')
-      if (!esCorreo(useremail.trim())) throw new Error('Ingresa un correo electrónico válido.')
-      await enviarPin(username.trim(), useremail.trim())
-      navegar('/nueva-contrasena', {
-        replace: true,
+      await enviarPin({ username: username.trim(), useremail: useremail.trim() })
+      navegar('/recuperar/nueva-contrasena', {
         state: {
           username: username.trim(),
           useremail: useremail.trim(),
-          mensaje: 'Enviamos un PIN de 4 dígitos a tu correo.',
+          mensaje: 'Te enviamos un PIN de verificación a tu correo electrónico.',
         },
       })
     })
@@ -41,37 +70,56 @@ export default function Recuperacion() {
       <section className="tarjeta">
         <Encabezado
           titulo="Recuperar contraseña"
-          subtitulo="Ingresa tu usuario y correo para continuar"
+          subtitulo="Ingresa tus datos para enviarte un PIN de verificación"
         />
-        {error && <p className="error">{error}</p>}
-        <form onSubmit={hacerRecuperacion}>
-          <label htmlFor="rec-user">Usuario</label>
-          <input
-            id="rec-user"
-            name="username"
-            type="text"
-            value={formulario.username}
-            onChange={cambiar('username')}
-            placeholder="tu_usuario"
-            autoComplete="username"
-            required
-          />
-          <label htmlFor="rec-email">Correo electrónico</label>
-          <input
-            id="rec-email"
-            name="useremail"
-            type="email"
-            value={formulario.useremail}
-            onChange={cambiar('useremail')}
-            placeholder="cliente@ejemplo.com"
-            autoComplete="email"
-            required
-          />
-          <button className="boton primario" disabled={cargando}>
-            {cargando ? 'Enviando…' : 'Continuar'}
+
+        <AlertaValidacion error={error} errores={erroresCampos} />
+
+        <form onSubmit={hacerRecuperacion} noValidate>
+          <CampoValidado
+            id="username"
+            etiqueta="Nombre de usuario"
+            requerido
+            error={erroresCampos.username}
+          >
+            <input
+              id="username"
+              name="username"
+              type="text"
+              autoComplete="username"
+              placeholder="Tu usuario"
+              value={formulario.username}
+              onChange={cambiar('username')}
+            />
+          </CampoValidado>
+
+          <CampoValidado
+            id="useremail"
+            etiqueta="Correo electrónico"
+            requerido
+            error={erroresCampos.useremail}
+          >
+            <input
+              id="useremail"
+              name="useremail"
+              type="email"
+              autoComplete="email"
+              placeholder="cliente@correo.com"
+              value={formulario.useremail}
+              onChange={cambiar('useremail')}
+            />
+          </CampoValidado>
+
+          <button className="boton primario" type="submit" disabled={cargando}>
+            {cargando ? 'Enviando PIN…' : 'Enviar PIN'}
           </button>
         </form>
-        <Link className="enlace volver" to="/login">Volver al inicio de sesión</Link>
+
+        <p className="pie">
+          <Link className="enlace" to="/login">
+            Volver a iniciar sesión
+          </Link>
+        </p>
       </section>
     </main>
   )

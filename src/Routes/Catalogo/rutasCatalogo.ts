@@ -7,6 +7,8 @@ import {
     listarProductos,
     obtenerProducto,
     guardarProducto,
+    actualizarProducto,
+    eliminarProducto,
     validarImagenProducto,
     actualizarImagenProducto
 } from "../../Controllers/Catalogo/Catalogo.js";
@@ -91,6 +93,38 @@ router.post("/guardar",
         .optional()
         .isInt({ min: 0 }).withMessage("El stock debe ser un entero mayor o igual a 0"),
     guardarProducto
+);
+
+router.put("/actualizar",
+    ...autorizarFuncion(FUNCIONES.CATALOGO_ACTUALIZAR),
+    query("id")
+        .notEmpty().withMessage("El ID es obligatorio")
+        .isInt().withMessage("El ID debe ser un número entero"),
+    body("nombre")
+        .optional()
+        .notEmpty().withMessage("El nombre no puede estar vacío")
+        .isLength({ max: 150 }).withMessage("El nombre debe tener máximo 150 caracteres"),
+    body("descripcion")
+        .optional({ nullable: true })
+        .isLength({ max: 255 }).withMessage("La descripción debe tener máximo 255 caracteres"),
+    body("precio")
+        .optional()
+        .isFloat({ min: 0 }).withMessage("El precio debe ser un número mayor o igual a 0"),
+    body("stock")
+        .optional()
+        .isInt({ min: 0 }).withMessage("El stock debe ser un entero mayor o igual a 0"),
+    body("estado")
+        .optional()
+        .isBoolean().withMessage("El estado debe ser verdadero o falso"),
+    actualizarProducto
+);
+
+router.delete("/eliminar",
+    ...autorizarFuncion(FUNCIONES.CATALOGO_ELIMINAR),
+    query("id")
+        .notEmpty().withMessage("El ID es obligatorio")
+        .isInt().withMessage("El ID debe ser un número entero"),
+    eliminarProducto
 );
 
 /**

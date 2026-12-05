@@ -11,9 +11,9 @@ const textoError = (e: unknown) => (e instanceof Error ? e.message : 'Ocurrió u
 
 const METODO_POR_DEFECTO: MetodoPagoDisponible[] = [
   {
-    codigo: 'simulado',
-    nombre: 'Pago de prueba',
-    descripcion: 'Simula un pago aprobado o rechazado sin mover dinero real.',
+    codigo: 'paypal',
+    nombre: 'PayPal',
+    descripcion: 'Pago seguro mediante la plataforma de PayPal (cobro en USD).',
   },
 ]
 

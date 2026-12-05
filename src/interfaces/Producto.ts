@@ -18,6 +18,15 @@ export interface ProductoNuevo {
   stock?: number
 }
 
+// Body de PUT /api/catalogo/actualizar?id=
+export interface ProductoActualizado {
+  nombre?: string
+  descripcion?: string | null
+  precio?: number
+  stock?: number
+  estado?: boolean
+}
+
 // Respuesta de PUT /api/catalogo/imagen?id=
 export interface RespuestaImagen {
   message: string

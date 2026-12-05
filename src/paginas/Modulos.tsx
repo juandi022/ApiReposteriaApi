@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ChangeEvent,
   type FormEvent,
@@ -22,6 +23,13 @@ import {
   listarProveedores,
   obtenerCompra,
 } from '../api';
+import {
+  validarCampo,
+  validarFormulario,
+  type ReglaCampo,
+  type TipoValidacion,
+} from '../auth/validaciones';
+import { AlertaValidacion, MensajeCampo } from '../componentes/Validacion';
 import type { Id, Opcion, Registro } from '../tipos';
 
 type DatosFormulario = Record<string, string>;
@@ -32,9 +40,14 @@ interface DefinicionCampo {
   nombre: string;
   etiqueta: string;
   tipo?: string;
+  tipoValidacion?: TipoValidacion;
   requerido?: boolean;
+  minLength?: number;
   maxLength?: number;
   min?: number | string;
+  max?: number | string;
+  exclusivoMin?: boolean;
+  noFuturo?: boolean;
   step?: number | string;
   placeholder?: string;
   autoComplete?: string;
@@ -182,6 +195,30 @@ function EtiquetaEstado({ valor }: { valor: unknown }) {
   return <span className={`estado ${activo ? 'activo' : 'inactivo'}`}>{String(valor)}</span>;
 }
 
+const reglaDeCampo = (definicion: DefinicionCampo): ReglaCampo => {
+  const inferirTipo = (): TipoValidacion | undefined => {
+    if (definicion.tipoValidacion) return definicion.tipoValidacion;
+    if (definicion.tipo === 'email') return 'correo';
+    if (definicion.tipo === 'number') return 'numero';
+    if (definicion.tipo === 'date') return 'fecha';
+    if (definicion.tipo === 'datetime-local') return 'fecha-hora';
+    if (definicion.tipo === 'select') return 'seleccion';
+    return 'texto';
+  };
+
+  return {
+    etiqueta: definicion.etiqueta,
+    requerido: definicion.requerido,
+    tipo: inferirTipo(),
+    minLength: definicion.minLength,
+    maxLength: definicion.maxLength,
+    min: definicion.min !== undefined ? Number(definicion.min) : undefined,
+    max: definicion.max !== undefined ? Number(definicion.max) : undefined,
+    exclusivoMin: definicion.exclusivoMin,
+    noFuturo: definicion.noFuturo,
+  };
+};
+
 interface CampoFormularioProps {
   definicion: DefinicionCampo;
   valor: string;
@@ -189,6 +226,7 @@ interface CampoFormularioProps {
   opciones?: Opcion[];
   deshabilitado?: boolean;
   prefijo?: string;
+  error?: string | null;
 }
 
 function CampoFormulario({
@@ -198,6 +236,7 @@ function CampoFormulario({
   opciones = [],
   deshabilitado = false,
   prefijo = 'campo',
+  error,
 }: CampoFormularioProps) {
   const id = `${prefijo}-${definicion.nombre}`;
   const comun = {
@@ -207,7 +246,6 @@ function CampoFormulario({
     onChange: (evento: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
       onChange(definicion.nombre, evento.target.value),
     disabled: deshabilitado,
-    required: Boolean(definicion.requerido) && !deshabilitado,
     maxLength: definicion.maxLength,
     min: definicion.min,
     step: definicion.step,
@@ -216,8 +254,13 @@ function CampoFormulario({
   };
 
   return (
-    <div className="campo">
-      <label htmlFor={id}>{definicion.etiqueta}</label>
+    <div className={`campo ${error ? 'tiene-error' : ''}`.trim()}>
+      <label htmlFor={id}>
+        {definicion.etiqueta}
+        {definicion.requerido && !deshabilitado && (
+          <abbr className="marca-requerido" title="Campo obligatorio"> *</abbr>
+        )}
+      </label>
       {definicion.tipo === 'select' ? (
         <select {...comun}>
           <option value="">{definicion.placeholder || 'Selecciona una opción'}</option>
@@ -232,7 +275,7 @@ function CampoFormulario({
       ) : (
         <input {...comun} type={definicion.tipo || 'text'} />
       )}
-      {definicion.ayuda && <small className="ayuda-campo">{definicion.ayuda}</small>}
+      <MensajeCampo id={`${id}-error`} error={error} ayuda={definicion.ayuda} />
     </div>
   );
 }
@@ -267,10 +310,13 @@ function CrudModulo({
     inicial ?? formularioInicial(campos),
   );
   const [editando, setEditando] = useState<ClaveRegistro | null>(null);
+  const [formularioAbierto, setFormularioAbierto] = useState(false);
+  const [erroresCampos, setErroresCampos] = useState<Record<string, string>>({});
   const [cargando, setCargando] = useState(false);
   const [procesando, setProcesando] = useState(false);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
+  const dialogoRef = useRef<HTMLDivElement>(null);
 
   const cargar = useCallback(
     async (parametros: Record<string, unknown> = {}) => {
@@ -296,14 +342,32 @@ function CrudModulo({
     void cargar(filtrosActuales);
   }, [cargar, filtrosActuales, refresco]);
 
-  const cambiarCampo = (nombre: string, valor: string) =>
+  const cambiarCampo = (nombre: string, valor: string) => {
+    setError('');
     setFormulario((actual) => ({ ...actual, [nombre]: valor }));
+    if (erroresCampos[nombre]) {
+      const definicion = campos.find((c) => c.nombre === nombre);
+      const msg = definicion ? validarCampo(valor, reglaDeCampo(definicion)) : null;
+      setErroresCampos((actual) => {
+        const copia = { ...actual };
+        if (msg) copia[nombre] = msg;
+        else delete copia[nombre];
+        return copia;
+      });
+    }
+  };
 
-  const nuevo = () => {
+  const restablecerFormulario = () => {
     setEditando(null);
     setFormulario(inicial ?? formularioInicial(campos));
+    setErroresCampos({});
     setError('');
+  };
+
+  const nuevo = () => {
     setAviso('');
+    restablecerFormulario();
+    setFormularioAbierto(true);
   };
 
   const editar = (registro: Registro) => {
@@ -318,20 +382,70 @@ function CrudModulo({
     );
     setError('');
     setAviso('');
+    setFormularioAbierto(true);
   };
+
+  const cerrarFormulario = () => {
+    setFormularioAbierto(false);
+    restablecerFormulario();
+  };
+
+  // Al abrir el diálogo se bloquea el fondo, se enfoca el primer campo y se
+  // permite cerrar con Escape. Al cerrar se devuelve el foco al botón previo.
+  useEffect(() => {
+    if (!formularioAbierto) return;
+
+    const focoPrevio = document.activeElement as HTMLElement | null;
+    const overflowPrevio = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const primerCampo = dialogoRef.current?.querySelector<HTMLElement>(
+      'input, select, textarea',
+    );
+    primerCampo?.focus();
+
+    const alPresionar = (evento: KeyboardEvent) => {
+      if (evento.key !== 'Escape') return;
+      evento.preventDefault();
+      setFormularioAbierto(false);
+      setEditando(null);
+      setFormulario(inicial ?? formularioInicial(campos));
+      setError('');
+    };
+    window.addEventListener('keydown', alPresionar);
+
+    return () => {
+      window.removeEventListener('keydown', alPresionar);
+      document.body.style.overflow = overflowPrevio;
+      focoPrevio?.focus?.();
+    };
+  }, [formularioAbierto, inicial, campos]);
 
   const guardar = async (evento: FormEvent<HTMLFormElement>) => {
     evento.preventDefault();
-    setProcesando(true);
     setError('');
     setAviso('');
+
+    const camposActivos = campos.filter(
+      (campo) => !campo.auto && !(editando && campo.soloCrear) && !(!editando && campo.soloEdicion),
+    );
+    const reglas = Object.fromEntries(
+      camposActivos.map((campo) => [campo.nombre, reglaDeCampo(campo)]),
+    );
+    const validacion = validarFormulario(formulario, reglas);
+    setErroresCampos(validacion);
+    if (Object.keys(validacion).length > 0) {
+      return;
+    }
+
+    setProcesando(true);
     try {
       const cuerpo = prepararCuerpo(campos, formulario, { crear: !editando });
       if (editando) await servicio.actualizar(editando, cuerpo);
       else await servicio.crear(cuerpo);
       setAviso(editando ? 'Registro actualizado correctamente.' : 'Registro creado correctamente.');
-      setFormulario(inicial ?? formularioInicial(campos));
-      setEditando(null);
+      setFormularioAbierto(false);
+      restablecerFormulario();
       await cargar(filtrosActuales);
     } catch (err) {
       setError(mensajeError(err));
@@ -342,15 +456,18 @@ function CrudModulo({
 
   const eliminar = async (registro: Registro) => {
     const nombre = etiquetaRegistro ? etiquetaRegistro(registro) : nombreRegistro;
-    if (!window.confirm(`¿Eliminar ${nombre}? Esta acción no se puede deshacer.`)) return;
+    if (!window.confirm(`¿Inactivar ${nombre}? El registro pasará a estado inactivo sin borrarse de la base de datos.`)) return;
     setProcesando(true);
     setError('');
     setAviso('');
     try {
       const claveRegistro = clave(registro);
       await servicio.eliminar(claveRegistro);
-      if (editando && JSON.stringify(editando) === JSON.stringify(claveRegistro)) nuevo();
-      setAviso('Registro eliminado correctamente.');
+      if (editando && JSON.stringify(editando) === JSON.stringify(claveRegistro)) {
+        setFormularioAbierto(false);
+        restablecerFormulario();
+      }
+      setAviso('Registro inactivado correctamente.');
       await cargar(filtrosActuales);
     } catch (err) {
       setError(mensajeError(err));
@@ -383,6 +500,10 @@ function CrudModulo({
     return valor === undefined || valor === null || valor === '' ? '—' : String(valor);
   };
 
+  const tituloFormulario = editando
+    ? `Editar ${nombreRegistro}`
+    : `${genero === 'femenino' ? 'Nueva' : 'Nuevo'} ${nombreRegistro}`;
+
   return (
     <article className="tarjeta modulo-tarjeta">
       <header className="modulo-cabecera">
@@ -395,8 +516,8 @@ function CrudModulo({
         </button>
       </header>
 
-      {aviso && <p className="aviso">{aviso}</p>}
-      {error && <p className="error">{error}</p>}
+      {aviso && !formularioAbierto && <p className="aviso">{aviso}</p>}
+      {error && !formularioAbierto && <p className="error">{error}</p>}
 
       {filtros.length > 0 && (
         <div className="filtros">
@@ -478,7 +599,7 @@ function CrudModulo({
                         disabled={procesando}
                         onClick={() => void eliminar(registro)}
                       >
-                        Eliminar
+                        Inactivar
                       </button>
                     )}
                   </td>
@@ -489,40 +610,77 @@ function CrudModulo({
         </table>
       </div>
 
-      <form className="formulario-crud" onSubmit={guardar}>
-        <h3>
-          {editando
-            ? `Editar ${nombreRegistro}`
-            : `${genero === 'femenino' ? 'Nueva' : 'Nuevo'} ${nombreRegistro}`}
-        </h3>
-        <div className="grid-formulario">
-          {campos
-            .filter((campo) => !(editando && campo.soloCrear))
-            .map((campo) => (
-              <CampoFormulario
-                key={campo.nombre}
-                definicion={campo}
-                valor={formulario[campo.nombre] ?? ''}
-                opciones={
-                  (campo.opcionesKey ? opciones[campo.opcionesKey] : undefined) ??
-                  campo.opciones ??
-                  []
-                }
-                onChange={cambiarCampo}
-              />
-            ))}
+      {formularioAbierto && (
+        <div
+          className="modal-crud-overlay"
+          role="presentation"
+          onMouseDown={(evento) => {
+            if (evento.target === evento.currentTarget && !procesando) cerrarFormulario();
+          }}
+        >
+          <div
+            className="modal-crud"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modal-crud-titulo"
+            ref={dialogoRef}
+          >
+            <header className="modal-crud-cabecera">
+              <div>
+                <span className="modal-crud-eyebrow">{titulo}</span>
+                <h3 id="modal-crud-titulo">{tituloFormulario}</h3>
+              </div>
+              <button
+                type="button"
+                className="modal-crud-cerrar"
+                aria-label="Cerrar formulario"
+                onClick={cerrarFormulario}
+                disabled={procesando}
+              >
+                ×
+              </button>
+            </header>
+
+            <form onSubmit={guardar} noValidate>
+              <div className="modal-crud-cuerpo">
+                <AlertaValidacion error={error} errores={erroresCampos} />
+                <div className="grid-formulario">
+                  {campos
+                    .filter((campo) => !(editando && campo.soloCrear))
+                    .map((campo) => (
+                      <CampoFormulario
+                        key={campo.nombre}
+                        definicion={campo}
+                        valor={formulario[campo.nombre] ?? ''}
+                        error={erroresCampos[campo.nombre]}
+                        opciones={
+                          (campo.opcionesKey ? opciones[campo.opcionesKey] : undefined) ??
+                          campo.opciones ??
+                          []
+                        }
+                        onChange={cambiarCampo}
+                      />
+                    ))}
+                </div>
+              </div>
+
+              <footer className="modal-crud-pie">
+                <button
+                  type="button"
+                  className="boton secundario"
+                  onClick={cerrarFormulario}
+                  disabled={procesando}
+                >
+                  Cancelar
+                </button>
+                <button type="submit" className="boton primario" disabled={procesando}>
+                  {procesando ? 'Guardando…' : editando ? 'Guardar cambios' : 'Crear registro'}
+                </button>
+              </footer>
+            </form>
+          </div>
         </div>
-        <div className="acciones-formulario">
-          {editando && (
-            <button type="button" className="boton secundario" onClick={nuevo}>
-              Cancelar
-            </button>
-          )}
-          <button type="submit" className="boton primario" disabled={procesando}>
-            {procesando ? 'Guardando…' : editando ? 'Guardar cambios' : 'Crear registro'}
-          </button>
-        </div>
-      </form>
+      )}
     </article>
   );
 }
@@ -530,12 +688,12 @@ function CrudModulo({
 /* RED DE SUMINISTRO */
 
 const CAMPOS_PROVEEDORES: DefinicionCampo[] = [
-  { nombre: 'nombre', etiqueta: 'Nombre', tipo: 'text', requerido: true, maxLength: 120 },
+  { nombre: 'nombre', etiqueta: 'Nombre', tipo: 'text', requerido: true, minLength: 2, maxLength: 120 },
   { nombre: 'contacto', etiqueta: 'Contacto', tipo: 'text', maxLength: 120 },
-  { nombre: 'telefono', etiqueta: 'Teléfono', tipo: 'text', maxLength: 20 },
-  { nombre: 'correo', etiqueta: 'Correo electrónico', tipo: 'email', maxLength: 120 },
+  { nombre: 'telefono', etiqueta: 'Teléfono', tipo: 'text', tipoValidacion: 'telefono', maxLength: 20, placeholder: 'Ej. 9999-9999' },
+  { nombre: 'correo', etiqueta: 'Correo electrónico', tipo: 'email', maxLength: 120, placeholder: 'proveedor@dominio.com' },
   { nombre: 'direccion', etiqueta: 'Dirección', tipo: 'text', maxLength: 255 },
-  { nombre: 'estado', etiqueta: 'Estado', tipo: 'select', opciones: OPCIONES_ESTADO_PROVEEDOR, valorInicial: 'Activo' },
+  { nombre: 'estado', etiqueta: 'Estado', tipo: 'select', requerido: true, opciones: OPCIONES_ESTADO_PROVEEDOR, valorInicial: 'Activo' },
 ];
 
 const FILTROS_PROVEEDORES: DefinicionCampo[] = [
@@ -571,6 +729,7 @@ export function ProveedoresModulo() {
       nombreRegistro="proveedor"
       inicial={formularioInicial(CAMPOS_PROVEEDORES)}
       filtros={FILTROS_PROVEEDORES}
+      puedeEliminar={(registro) => registro.estado !== 'Inactivo'}
       etiquetaRegistro={(registro) => `el proveedor ${texto(registro.nombre)}`}
     />
   );
@@ -587,12 +746,13 @@ const CAMPOS_COMPRAS: DefinicionCampo[] = [
     opcionesKey: 'id_proveedor',
     ayuda: 'Solo se pueden usar proveedores activos.',
   },
-  { nombre: 'numero_factura', etiqueta: 'Número de factura', tipo: 'text', requerido: true, maxLength: 50 },
+  { nombre: 'numero_factura', etiqueta: 'Número de factura', tipo: 'text', requerido: true, minLength: 2, maxLength: 50 },
   {
     nombre: 'fecha',
     etiqueta: 'Fecha',
     tipo: 'datetime-local',
-    ayuda: 'Si se deja vacío, el backend registra la fecha actual.',
+    noFuturo: true,
+    ayuda: 'Si se deja vacío, el backend registra la fecha actual. No se permiten fechas futuras.',
   },
 ];
 
@@ -641,6 +801,27 @@ const transformarCompras = (respuesta: unknown, opciones: OpcionesPorCampo): Reg
 
 const soloBorrador = (compra: Registro): boolean => compra.estado === 'Borrador';
 
+const REGLAS_DETALLE_COMPRA: Record<'id_producto' | 'cantidad' | 'costo_unitario', ReglaCampo> = {
+  id_producto: {
+    etiqueta: 'Producto',
+    requerido: true,
+    tipo: 'seleccion',
+  },
+  cantidad: {
+    etiqueta: 'Cantidad',
+    requerido: true,
+    tipo: 'entero',
+    min: 1,
+  },
+  costo_unitario: {
+    etiqueta: 'Costo unitario',
+    requerido: true,
+    tipo: 'numero',
+    min: 0,
+    exclusivoMin: true,
+  },
+};
+
 export function ComprasModulo() {
   const [detalle, setDetalle] = useState<DetalleCompra | null>(null);
   const [productos, setProductos] = useState<Registro[]>([]);
@@ -649,6 +830,7 @@ export function ComprasModulo() {
     cantidad: '1',
     costo_unitario: '',
   });
+  const [erroresDetalle, setErroresDetalle] = useState<Record<string, string>>({});
   const [cargandoDetalle, setCargandoDetalle] = useState(false);
   const [errorDetalle, setErrorDetalle] = useState('');
   const [avisoDetalle, setAvisoDetalle] = useState('');
@@ -709,19 +891,34 @@ export function ComprasModulo() {
     [detalle, recargarDetalle],
   );
 
-  const cambiarDetalle = (nombre: string, valor: string) =>
+  const cambiarDetalle = (nombre: string, valor: string) => {
+    setErrorDetalle('');
     setNuevoDetalle((actual) => ({ ...actual, [nombre]: valor }));
+    if (erroresDetalle[nombre]) {
+      const regla = REGLAS_DETALLE_COMPRA[nombre as keyof typeof REGLAS_DETALLE_COMPRA];
+      const msg = regla ? validarCampo(valor, regla) : null;
+      setErroresDetalle((actual) => {
+        const copia = { ...actual };
+        if (msg) copia[nombre] = msg;
+        else delete copia[nombre];
+        return copia;
+      });
+    }
+  };
 
   const agregarProducto = async (evento: FormEvent<HTMLFormElement>) => {
     evento.preventDefault();
     if (!detalle) return;
+    setErrorDetalle('');
+    const validacion = validarFormulario(nuevoDetalle, REGLAS_DETALLE_COMPRA);
+    setErroresDetalle(validacion);
+    if (Object.keys(validacion).length > 0) {
+      return;
+    }
+
     const idCompra = aId(detalle.id_compra);
     const cantidad = Number(nuevoDetalle.cantidad);
     const costo = Number(nuevoDetalle.costo_unitario);
-    if (!nuevoDetalle.id_producto || !Number.isInteger(cantidad) || cantidad < 1 || !(costo > 0)) {
-      setErrorDetalle('Selecciona un producto, una cantidad entera mayor a cero y un costo válido.');
-      return;
-    }
     setCargandoDetalle(true);
     setErrorDetalle('');
     setAvisoDetalle('');
@@ -733,6 +930,7 @@ export function ComprasModulo() {
       });
       await recargarDetalle(idCompra);
       setNuevoDetalle({ id_producto: '', cantidad: '1', costo_unitario: '' });
+      setErroresDetalle({});
       setAvisoDetalle('Producto agregado. El backend recalculó los totales de la compra.');
     } catch (err) {
       setErrorDetalle(mensajeError(err));
@@ -812,8 +1010,7 @@ export function ComprasModulo() {
             </button>
           </header>
 
-          {avisoDetalle && <p className="aviso">{avisoDetalle}</p>}
-          {errorDetalle && <p className="error">{errorDetalle}</p>}
+          <AlertaValidacion aviso={avisoDetalle} error={errorDetalle} errores={erroresDetalle} />
 
           <div className="totales-compra">
             <div><span>Subtotal</span><strong>{texto(detalle.subtotal, '0.00')}</strong></div>
@@ -860,13 +1057,14 @@ export function ComprasModulo() {
           </div>
 
           {soloBorrador(detalle) && (
-            <form className="formulario-detalle" onSubmit={agregarProducto}>
+            <form className="formulario-detalle" onSubmit={agregarProducto} noValidate>
               <h4>Agregar producto</h4>
               <div className="grid-formulario">
                 <CampoFormulario
                   prefijo="detalle-producto"
                   definicion={{ nombre: 'id_producto', etiqueta: 'Producto', tipo: 'select', requerido: true }}
                   valor={nuevoDetalle.id_producto}
+                  error={erroresDetalle.id_producto}
                   opciones={opcionesProductos}
                   onChange={cambiarDetalle}
                 />
@@ -874,12 +1072,14 @@ export function ComprasModulo() {
                   prefijo="detalle-cantidad"
                   definicion={{ nombre: 'cantidad', etiqueta: 'Cantidad', tipo: 'number', requerido: true, min: 1 }}
                   valor={nuevoDetalle.cantidad}
+                  error={erroresDetalle.cantidad}
                   onChange={cambiarDetalle}
                 />
                 <CampoFormulario
                   prefijo="detalle-costo"
                   definicion={{ nombre: 'costo_unitario', etiqueta: 'Costo unitario', tipo: 'number', requerido: true, min: 0.01, step: '0.01' }}
                   valor={nuevoDetalle.costo_unitario}
+                  error={erroresDetalle.costo_unitario}
                   onChange={cambiarDetalle}
                 />
               </div>

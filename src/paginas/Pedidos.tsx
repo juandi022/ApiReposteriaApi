@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { useAuth } from '../auth/authContext'
+import LayoutPanel from '../componentes/LayoutPanel'
 import { carritoService } from '../Services/carritoService'
 import { moneda, urlImagen } from '../Services/catalogoService'
 import type { CarritoAdmin } from '../interfaces/Carrito'
@@ -99,40 +100,18 @@ export default function Pedidos() {
 
   if (!esAdmin) {
     return (
-      <main className="layout app-layout">
+      <LayoutPanel titulo="Pedidos">
         <section className="tarjeta ancha">
           <h1>Acceso restringido</h1>
           <p>Esta página solo está disponible para administradores.</p>
           <Link className="boton primario" to="/inicio">Volver al inicio</Link>
         </section>
-      </main>
+      </LayoutPanel>
     )
   }
 
   return (
-    <div className="admin-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-mark"><ShoppingBag size={23} /></div>
-          <div><strong>Repostería</strong><span>Panel administrativo</span></div>
-        </div>
-        <div className="side-label">MENÚ PRINCIPAL</div>
-        <Link className="nav-item active" to="/pedidos"><ShoppingBag size={18} /> Pedidos y carritos</Link>
-        <Link className="nav-item" to="/usuarios">Gestión de usuarios</Link>
-        <Link className="nav-item" to="/catalogo">Catálogo</Link>
-        <div className="sidebar-bottom">
-          <div className="avatar">A</div>
-          <div><strong>Administrador</strong><span>Gestión del sistema</span></div>
-        </div>
-      </aside>
-
-      <main className="main-content">
-        <header className="topbar">
-          <div><span className="breadcrumb">Administración /</span> <strong>Pedidos</strong></div>
-          <span className="top-status"><span /> Sistema de gestión</span>
-        </header>
-
-        <section className="page-content">
+    <LayoutPanel titulo="Pedidos">
           <div className="page-heading">
             <div>
               <span className="eyebrow">ADMINISTRACIÓN</span>
@@ -239,8 +218,6 @@ export default function Pedidos() {
 
             <div className="table-footer">Mostrando {filtrados.length} de {pedidos.length} registros</div>
           </div>
-        </section>
-      </main>
 
       {seleccionado && (
         <div className="pedidos-overlay" onClick={() => setSeleccionado(null)}>
@@ -299,6 +276,6 @@ export default function Pedidos() {
           </div>
         </div>
       )}
-    </div>
+    </LayoutPanel>
   )
 }

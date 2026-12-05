@@ -81,6 +81,15 @@ export const guardarFuncionesRoles = async (
         });
 
         if (existente) {
+            if (existente.fnrolest === 'INA') {
+                existente.fnrolest = fnrolest ?? 'ACT';
+                existente.fnexp = fnexp ? new Date(fnexp) : null;
+                await existente.save();
+                return res.status(200).json({
+                    mensaje: "Asignación reactivada correctamente",
+                    datos: existente
+                });
+            }
             return res.status(409).json({
                 error: "Esta función ya está asignada al rol"
             });
@@ -186,10 +195,11 @@ export const eliminarFuncionesRoles = async (
             });
         }
 
-        await asignacion.destroy();
+        asignacion.fnrolest = 'INA';
+        await asignacion.save();
 
         return res.status(200).json({
-            mensaje: "Asignación eliminada correctamente"
+            mensaje: "Asignación inactivada correctamente"
         });
     } catch (error) {
         console.error("Error al eliminar la asignación:", error);

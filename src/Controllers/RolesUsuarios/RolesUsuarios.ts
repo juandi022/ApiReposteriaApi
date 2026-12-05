@@ -86,6 +86,16 @@ export const guardarRolesUsuarios = async (
         });
 
         if (existente) {
+            if (existente.roleuserest === 'INA') {
+                existente.roleuserest = roleuserest ?? 'ACT';
+                existente.roleuserfch = roleuserfch ? new Date(roleuserfch) : new Date();
+                existente.roleuserexp = roleuserexp ? new Date(roleuserexp) : null;
+                await existente.save();
+                return res.status(200).json({
+                    mensaje: "Rol reactivado para el usuario correctamente",
+                    datos: existente
+                });
+            }
             return res.status(409).json({
                 error: "Este rol ya está asignado al usuario"
             });
@@ -205,10 +215,11 @@ export const eliminarRolesUsuarios = async (
             });
         }
 
-        await asignacion.destroy();
+        asignacion.roleuserest = 'INA';
+        await asignacion.save();
 
         return res.status(200).json({
-            mensaje: "Asignación eliminada correctamente"
+            mensaje: "Asignación inactivada correctamente"
         });
     } catch (error) {
         console.error("Error al eliminar el rol del usuario:", error);

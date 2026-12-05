@@ -1,7 +1,6 @@
 import { Request, Response } from "express";
 import { validationResult } from "express-validator";
-import Proveedor from "../../Model/Proveedor.js";
-import Compra from "../../Model/Compra.js";
+import Proveedor, { EstadoProveedor } from "../../Model/Proveedor.js";
 
 export const listarProveedores = async (req: Request, res: Response): Promise<Response> => {
     const errors = validationResult(req);
@@ -126,17 +125,9 @@ export const eliminarProveedor = async (req: Request, res: Response): Promise<Re
             return res.status(404).json({ error: 'No se encontró ese proveedor' });
         }
 
-        // Misma regla que el proyecto en PHP: no se borra un proveedor con compras registradas
-        const totalCompras = await Compra.count({ where: { id_proveedor: Number(id) } });
-
-        if (totalCompras > 0) {
-            return res.status(409).json({
-                error: 'No se puede eliminar el proveedor porque tiene compras registradas'
-            });
-        }
-
-        await proveedor.destroy();
-        return res.json({ message: 'Proveedor eliminado correctamente' });
+        proveedor.estado = EstadoProveedor.INACTIVO;
+        await proveedor.save();
+        return res.json({ message: 'Proveedor inactivado correctamente', proveedor });
     }
     catch (error) {
         console.error('Error al eliminar el proveedor: ', error);

@@ -69,19 +69,11 @@ export const paypalConfigurada = (): boolean =>
 export const metodosPagoDisponibles = (): MetodoPagoDisponible[] => {
     const metodos: MetodoPagoDisponible[] = [
         {
-            codigo: "simulado",
-            nombre: "Pago de prueba",
-            descripcion: "Simula un pago aprobado o rechazado sin mover dinero real.",
+            codigo: "paypal",
+            nombre: "PayPal",
+            descripcion: "Pago seguro mediante la plataforma de PayPal (cobro en USD).",
         },
     ];
-
-    if (paypalConfigurada()) {
-        metodos.push({
-            codigo: "paypal",
-            nombre: "PayPal sandbox",
-            descripcion: "Pago real en el entorno de pruebas de PayPal (cobro en USD).",
-        });
-    }
 
     return metodos;
 };

@@ -72,6 +72,69 @@ export const guardarProducto = async (req: Request, res: Response): Promise<Resp
     }
 };
 
+// PUT /api/catalogo/actualizar?id=1
+export const actualizarProducto = async (req: Request, res: Response): Promise<Response> => {
+    const errors = validationResult(req);
+
+    if (!errors.isEmpty()) {
+        return res.status(400).json({ error: errors.array() });
+    }
+
+    const { id } = req.query;
+    const { nombre, descripcion, precio, stock, estado } = req.body;
+
+    try {
+        const producto = await Producto.findByPk(Number(id));
+
+        if (!producto) {
+            return res.status(404).json({ error: "Producto no encontrado" });
+        }
+
+        if (nombre !== undefined) producto.nombre = nombre;
+        if (descripcion !== undefined) producto.descripcion = descripcion;
+        if (precio !== undefined) producto.precio = String(precio);
+        if (stock !== undefined) producto.stock = Number(stock);
+        if (estado !== undefined) producto.estado = Boolean(estado);
+
+        await producto.save();
+
+        return res.status(200).json(producto);
+    } catch (error) {
+        console.error("Error al actualizar el producto: ", error);
+        return res.status(500).json({ error: "Error al actualizar el producto" });
+    }
+};
+
+// DELETE /api/catalogo/eliminar?id=1 (soft-delete: cambia estado a inactivo)
+export const eliminarProducto = async (req: Request, res: Response): Promise<Response> => {
+    const errors = validationResult(req);
+
+    if (!errors.isEmpty()) {
+        return res.status(400).json({ error: errors.array() });
+    }
+
+    const { id } = req.query;
+
+    try {
+        const producto = await Producto.findByPk(Number(id));
+
+        if (!producto) {
+            return res.status(404).json({ error: "Producto no encontrado" });
+        }
+
+        producto.estado = false;
+        await producto.save();
+
+        return res.status(200).json({
+            message: "Producto inactivado correctamente",
+            producto
+        });
+    } catch (error) {
+        console.error("Error al inactivar el producto: ", error);
+        return res.status(500).json({ error: "Error al inactivar el producto" });
+    }
+};
+
 // MIDDLEWARE: valida el id y luego deja que multer procese el archivo.
 // Si algo falla (tipo inválido, archivo muy grande) responde 400 y no llega al controlador.
 export const validarImagenProducto = (req: Request, res: Response, next: NextFunction): void => {

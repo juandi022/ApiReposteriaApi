@@ -458,7 +458,7 @@ const confirmarPagoSimulado = async (
 export const confirmarCompra = async (req: Request, res: Response) => {
     try {
         const usercod = usuarioAutenticado(req);
-        const metodo = String(req.body?.metodo_pago || "simulado") as MetodoPago;
+        const metodo = String(req.body?.metodo_pago || "paypal") as MetodoPago;
 
         const carrito = await Carrito.findOne({
             where: { usercod, estado: "Activo" },
@@ -972,20 +972,47 @@ export const eliminarPedido = async (req: Request, res: Response) => {
 
             const idsPedidos = pedidos.map((pedido) => pedido.id_pedido);
             if (idsPedidos.length) {
-                await Pago.destroy({
-                    where: { id_pedido: { [Op.in]: idsPedidos } },
-                    transaction,
-                });
-                await Pedido.destroy({
-                    where: { id_pedido: { [Op.in]: idsPedidos } },
-                    transaction,
-                });
+                await Pago.update(
+                    { estado: EstadoPago.CANCELADO },
+                    {
+                        where: { id_pedido: { [Op.in]: idsPedidos } },
+                        transaction,
+                    }
+                );
+                await Pedido.update(
+                    {
+                        estado: EstadoPedido.CANCELADO,
+                        stock_descontado: false,
+                    },
+                    {
+                        where: { id_pedido: { [Op.in]: idsPedidos } },
+                        transaction,
+                    }
+                );
+            } else {
+                const total = detalles.reduce(
+                    (suma, d) => suma + Number(d.precio_unitario) * d.cantidad,
+                    0
+                );
+                await Pedido.create(
+                    {
+                        id_carrito: carrito.id_carrito,
+                        usercod: carrito.usercod,
+                        total: total.toFixed(2),
+                        moneda: "HNL",
+                        estado: EstadoPedido.CANCELADO,
+                        metodo_pago: null,
+                        referencia_pago: null,
+                        stock_descontado: false,
+                    },
+                    { transaction }
+                );
             }
 
-            await DetalleCarrito.destroy({ where: { id_carrito }, transaction });
-            await carrito.destroy({ transaction });
+            carrito.estado = "Finalizado";
+            await carrito.save({ transaction });
 
-            return "Pedido eliminado correctamente.";
+            return "Pedido cancelado e inactivado correctamente.";
         });
 
         res.json({ mensaje });

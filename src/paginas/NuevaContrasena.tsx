@@ -2,9 +2,10 @@ import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { actualizarContrasena } from '../api'
 import { useEnvio } from '../auth/useEnvio'
-import { contrasenaValida } from '../auth/validaciones'
+import { validarCampo, validarFormulario, type ReglaCampo } from '../auth/validaciones'
 import CampoPassword from '../componentes/CampoPassword'
 import Encabezado from '../componentes/Encabezado'
+import { AlertaValidacion, CampoValidado } from '../componentes/Validacion'
 import type { EstadoRuta } from '../tipos'
 
 interface FormularioContrasena {
@@ -23,28 +24,68 @@ export default function NuevaContrasena() {
   const useremail = estado?.useremail
   const mensaje = estado?.mensaje
   const [formulario, setFormulario] = useState<FormularioContrasena>(inicial)
+  const [erroresCampos, setErroresCampos] = useState<Record<string, string>>({})
   const { error, cargando, enviar, setError } = useEnvio()
 
-  if (!username || !useremail) return <Navigate to="/recuperacion" replace />
+  if (!username || !useremail) {
+    return <Navigate to="/recuperar" replace />
+  }
+
+  const obtenerReglas = (actual: FormularioContrasena): Record<keyof FormularioContrasena, ReglaCampo> => ({
+    pin: {
+      etiqueta: 'PIN de verificación',
+      requerido: true,
+      tipo: 'pin',
+    },
+    userpswdNueva: {
+      etiqueta: 'Nueva contraseña',
+      requerido: true,
+      tipo: 'contrasena',
+    },
+    confirmar: {
+      etiqueta: 'Confirmar contraseña',
+      requerido: true,
+      personalizado: (valor) =>
+        valor !== actual.userpswdNueva
+          ? 'La confirmación de contraseña no coincide con la nueva contraseña.'
+          : null,
+    },
+  })
 
   const cambiar = (campo: keyof FormularioContrasena) => (evento: ChangeEvent<HTMLInputElement>) => {
+    const valor = evento.target.value
     setError('')
-    const valor = campo === 'pin' ? evento.target.value.replace(/\D/g, '').slice(0, 4) : evento.target.value
-    setFormulario((actual) => ({ ...actual, [campo]: valor }))
+    const siguiente = { ...formulario, [campo]: valor }
+    setFormulario(siguiente)
+
+    if (erroresCampos[campo]) {
+      const reglas = obtenerReglas(siguiente)
+      const msg = validarCampo(valor, reglas[campo])
+      setErroresCampos((actual) => {
+        const copia = { ...actual }
+        if (msg) copia[campo] = msg
+        else delete copia[campo]
+        return copia
+      })
+    }
   }
 
   const hacerCambio = (evento: FormEvent<HTMLFormElement>) =>
     enviar(evento, async () => {
-      const { pin, userpswdNueva, confirmar } = formulario
-      if (!/^\d{4}$/.test(pin)) throw new Error('El PIN debe tener 4 dígitos.')
-      if (!contrasenaValida(userpswdNueva)) {
-        throw new Error('La contraseña necesita 8 caracteres, una mayúscula, un número y un símbolo.')
+      const validacion = validarFormulario(formulario, obtenerReglas(formulario))
+      setErroresCampos(validacion)
+      if (Object.keys(validacion).length > 0) {
+        return
       }
-      if (userpswdNueva !== confirmar) throw new Error('Las contraseñas no coinciden.')
-      await actualizarContrasena(username, useremail, pin, userpswdNueva)
+
+      await actualizarContrasena({
+        username,
+        useremail,
+        pin: formulario.pin.trim(),
+        userpswdNueva: formulario.userpswdNueva,
+      })
       navegar('/login', {
-        replace: true,
-        state: { mensaje: 'Contraseña actualizada. Ingresa con tu nueva contraseña.' },
+        state: { mensaje: 'Contraseña actualizada correctamente. Ya puedes iniciar sesión.' },
       })
     })
 
@@ -52,48 +93,77 @@ export default function NuevaContrasena() {
     <main className="layout">
       <section className="tarjeta">
         <Encabezado
-          titulo="Verifica tu identidad"
-          subtitulo="Ingresa el PIN enviado a tu correo y tu nueva contraseña"
+          titulo="Nueva contraseña"
+          subtitulo={`Ingresa el PIN enviado a ${useremail}`}
         />
-        {mensaje && <p className="aviso">{mensaje}</p>}
-        {error && <p className="error">{error}</p>}
-        <form onSubmit={hacerCambio}>
-          <label htmlFor="pin">PIN de recuperación</label>
-          <input
+
+        <AlertaValidacion aviso={mensaje} error={error} errores={erroresCampos} />
+
+        <form onSubmit={hacerCambio} noValidate>
+          <CampoValidado
             id="pin"
-            name="pin"
-            type="text"
-            inputMode="numeric"
-            maxLength={4}
-            pattern="[0-9]{4}"
-            value={formulario.pin}
-            onChange={cambiar('pin')}
-            placeholder="0000"
-            required
-          />
-          <label htmlFor="pin-nueva">Nueva contraseña</label>
-          <CampoPassword
-            id="pin-nueva"
-            name="userpswdNueva"
-            value={formulario.userpswdNueva}
-            onChange={cambiar('userpswdNueva')}
-            placeholder="Mínimo 8 caracteres"
-            autoComplete="new-password"
-          />
-          <label htmlFor="pin-confirmar">Confirmar contraseña</label>
-          <CampoPassword
-            id="pin-confirmar"
-            name="confirmar"
-            value={formulario.confirmar}
-            onChange={cambiar('confirmar')}
-            placeholder="Repite tu contraseña"
-            autoComplete="new-password"
-          />
-          <button className="boton primario" disabled={cargando}>
-            {cargando ? 'Actualizando…' : 'Actualizar contraseña'}
+            etiqueta="PIN de verificación"
+            requerido
+            error={erroresCampos.pin}
+          >
+            <input
+              id="pin"
+              name="pin"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              placeholder="PIN recibido por correo"
+              value={formulario.pin}
+              onChange={cambiar('pin')}
+            />
+          </CampoValidado>
+
+          <CampoValidado
+            id="userpswdNueva"
+            etiqueta="Nueva contraseña"
+            requerido
+            error={erroresCampos.userpswdNueva}
+            ayuda="Mínimo 8 caracteres, una mayúscula, un número y un símbolo."
+          >
+            <CampoPassword
+              id="userpswdNueva"
+              name="userpswdNueva"
+              autoComplete="new-password"
+              placeholder="Mínimo 8 caracteres"
+              required={false}
+              value={formulario.userpswdNueva}
+              onChange={cambiar('userpswdNueva')}
+            />
+          </CampoValidado>
+
+          <CampoValidado
+            id="confirmar"
+            etiqueta="Confirmar contraseña"
+            requerido
+            error={erroresCampos.confirmar}
+          >
+            <CampoPassword
+              id="confirmar"
+              name="confirmar"
+              autoComplete="new-password"
+              placeholder="Repite la nueva contraseña"
+              required={false}
+              value={formulario.confirmar}
+              onChange={cambiar('confirmar')}
+            />
+          </CampoValidado>
+
+          <button className="boton primario" type="submit" disabled={cargando}>
+            {cargando ? 'Guardando…' : 'Actualizar contraseña'}
           </button>
         </form>
-        <Link className="enlace volver" to="/login">Volver al inicio de sesión</Link>
+
+        <p className="pie">
+          ¿No recibiste el PIN?{' '}
+          <Link className="enlace" to="/recuperar">
+            Solicitar otro
+          </Link>
+        </p>
       </section>
     </main>
   )

@@ -127,10 +127,11 @@ export const eliminarFuncion = async (req: Request, res: Response): Promise<Resp
             });
         }
 
-        await funcion.destroy();
+        funcion.fnest = 'INA';
+        await funcion.save();
 
         return res.json({
-            message: 'Función eliminada correctamente'
+            message: 'Función inactivada correctamente'
         });
     }
     catch (error) {

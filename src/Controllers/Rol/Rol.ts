@@ -135,10 +135,11 @@ export const eliminarRol = async (req: Request, res: Response): Promise<Response
             });
         }
 
-        await rol.destroy();
+        rol.rolesest = 'INA';
+        await rol.save();
 
         return res.json({
-            message: 'Rol eliminado correctamente'
+            message: 'Rol inactivado correctamente'
         });
     }
     catch (error) {

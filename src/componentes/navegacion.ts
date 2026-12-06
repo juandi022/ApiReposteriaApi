@@ -1,5 +1,15 @@
 import type { ComponentType } from 'react'
-import { CreditCard, LayoutDashboard, ShoppingBag, Store, Truck, Users } from 'lucide-react'
+import {
+  CreditCard,
+  KeyRound,
+  LayoutDashboard,
+  ShieldCheck,
+  ShoppingBag,
+  Store,
+  Truck,
+  UserCog,
+  Users,
+} from 'lucide-react'
 
 type IconoNavegacion = ComponentType<{ size?: number | string }>
 
@@ -55,6 +65,27 @@ export const GRUPOS_NAVEGACION: GrupoNavegacion[] = [
         etiqueta: 'Gestión de usuarios',
         descripcion: 'Cuentas, roles y estados de acceso.',
         icono: Users,
+        soloAdministrador: true,
+      },
+      {
+        to: '/modulos/roles-usuarios',
+        etiqueta: 'Roles y usuarios',
+        descripcion: 'Asignación de roles a cada usuario.',
+        icono: UserCog,
+        soloAdministrador: true,
+      },
+      {
+        to: '/modulos/funciones',
+        etiqueta: 'Funciones',
+        descripcion: 'Funciones del sistema y su estado.',
+        icono: ShieldCheck,
+        soloAdministrador: true,
+      },
+      {
+        to: '/modulos/funciones-roles',
+        etiqueta: 'Funciones y roles',
+        descripcion: 'Asignación de funciones por rol.',
+        icono: KeyRound,
         soloAdministrador: true,
       },
       {

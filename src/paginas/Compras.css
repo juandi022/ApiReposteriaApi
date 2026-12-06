@@ -1,0 +1,56 @@
+.compras-cabecera-acciones,
+.compras-error-carga-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.compras-cabecera-acciones .boton,
+.compras-error-carga-acciones .boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: auto;
+  margin: 0;
+}
+
+.compras-advertencia {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid #d99b32;
+  border-left-width: 4px;
+  border-radius: 8px;
+  background: #fff7e6;
+  color: #74500c;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.compras-error-productos {
+  margin-top: 14px;
+}
+
+.compras-error-productos .boton {
+  width: auto;
+  margin-top: 10px;
+}
+
+.compras-nota-carga {
+  margin: 12px 0 0;
+  color: var(--gris-medio);
+  font-size: 12px;
+}
+
+@media (max-width: 760px) {
+  .compras-cabecera-acciones {
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  .compras-cabecera-acciones .boton {
+    flex: 1;
+  }
+}

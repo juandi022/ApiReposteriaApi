@@ -1,0 +1,42 @@
+.proveedores-cabecera-acciones,
+.proveedores-error-carga {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.proveedores-cabecera-acciones {
+  justify-content: flex-end;
+}
+
+.proveedores-cabecera-acciones .boton,
+.proveedores-error-carga .boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: auto;
+  margin: 0;
+}
+
+.proveedores-error-carga {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.proveedores-error-carga .alert {
+  flex: 1;
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  .proveedores-cabecera-acciones {
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  .proveedores-cabecera-acciones .boton {
+    flex: 1;
+  }
+}

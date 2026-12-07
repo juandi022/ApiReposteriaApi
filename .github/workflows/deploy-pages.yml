@@ -18,9 +18,11 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      # Configurar en: repo → Settings → Secrets and variables → Actions → Variables
-      VITE_API_URL: ${{ vars.VITE_API_URL }}
-      VITE_BASE_PATH: ${{ vars.VITE_BASE_PATH }}
+      # Variables del repo: Settings → Secrets and variables → Actions → Variables.
+      # Si no están, se usan los valores por defecto del despliegue actual, así
+      # el sitio no queda apuntando a una API inexistente en silencio.
+      VITE_API_URL: ${{ vars.VITE_API_URL || 'https://api-reposteria.onrender.com' }}
+      VITE_BASE_PATH: ${{ vars.VITE_BASE_PATH || '/ApiReposteriaApi/' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -29,17 +31,43 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Validar configuración de despliegue
+        run: |
+          case "$VITE_API_URL" in
+            https://*|http://localhost*) echo "OK: VITE_API_URL=$VITE_API_URL" ;;
+            *) echo "::error::VITE_API_URL debe ser una URL http(s) del backend (actual: '$VITE_API_URL')"; exit 1 ;;
+          esac
+          case "$VITE_BASE_PATH" in
+            /|/*/) echo "OK: VITE_BASE_PATH=$VITE_BASE_PATH" ;;
+            *) echo "::error::VITE_BASE_PATH debe ser / o empezar y terminar con / (ej. /ApiReposteriaApi/)"; exit 1 ;;
+          esac
+          # El fallo de despliegue más común en Pages: un base path que no
+          # coincide con el nombre del repo deja la página en blanco (404 de CSS/JS).
+          repo="${GITHUB_REPOSITORY#*/}"
+          if [ "$VITE_BASE_PATH" != "/" ] && [ "$VITE_BASE_PATH" != "/$repo/" ]; then
+            echo "::warning::VITE_BASE_PATH=$VITE_BASE_PATH no coincide con el nombre del repo ($repo)."
+            echo "::warning::En GitHub Pages debería ser /$repo/ o la página quedará en blanco."
+          fi
+
       - name: Instalar dependencias
         run: npm ci
 
       - name: Compilar (tsc + vite + copia dist/404.html)
-        run: npm run build
+        run: npm run build -w client
+
+      - name: Comprobar el resultado (fallback SPA y URL de la API)
+        run: |
+          test -f client/dist/404.html || { echo "::error::Falta client/dist/404.html: las rutas internas darán 404 al recargar."; exit 1; }
+          test -f client/dist/index.html || { echo "::error::Falta client/dist/index.html"; exit 1; }
+          if ! grep -q "$VITE_API_URL" client/dist/assets/*.js; then
+            echo "::warning::La URL de la API no aparece en el bundle; revisa VITE_API_URL."
+          fi
 
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: client/dist
 
   deploy:
     needs: build

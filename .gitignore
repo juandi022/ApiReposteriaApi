@@ -1,5 +1,12 @@
-.env
+# Dependencias y builds (workspaces: client/ y server/)
 node_modules
 dist
-public/img/*
-!public/img/.gitkeep
+
+# Secretos locales (.env de cada workspace)
+.env
+
+# Imágenes de productos subidas por usuarios (disco efímero en la nube)
+server/public/img/*
+!server/public/img/.gitkeep
+client/public/img/*
+!client/public/img/.gitkeep

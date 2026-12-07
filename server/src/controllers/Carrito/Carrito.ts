@@ -96,11 +96,12 @@ const cargarDetalles = async (id_carrito: number): Promise<{
 let avisadoSinFrontendUrl = false;
 
 const urlFrontend = (): string => {
-    const configurada = (process.env.FRONTEND_URL || '').trim().replace(/\/+$/, '');
+    const configurada = (process.env.FRONTEND_URL || '')
+        .split(',')[0]
+        .trim()
+        .replace(/\/+$/, '');
     if (configurada) return configurada;
 
-    // Si falta FRONTEND_URL, el usuario volvería de PayPal a localhost y
-    // perderíamos la confirmación del pago en el sitio desplegado.
     if (process.env.NODE_ENV === 'production' && !avisadoSinFrontendUrl) {
         avisadoSinFrontendUrl = true;
         console.warn(

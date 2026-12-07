@@ -47,7 +47,7 @@ origen (`:4101`) → login, `/inicio`, `/catalogo`, imágenes de `/img`, `/usuar
 | `DB_CA` | No | Solo si el certificado de TiDB no valida con las CA públicas |
 | `CLAVE_TOKEN` | Sí | **El servicio no arranca** (exige ≥5 caracteres). Token largo y aleatorio |
 | `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Sí | Sembrar con `admin` / `Admin1234.` y dejar un aviso en el log: cuenta conocible públicamente |
-| `FRONTEND_URL` | Sí | CORS abierto a todo origen + el retorno de PayPal va a `localhost` |
+| `FRONTEND_URL` | Sí | CORS abierto a todo origen + el retorno de PayPal va a `localhost`. En Pages debe ser la URL base **con el subdirectorio del repo** (ej. `https://juandi022.github.io/ApiReposteriaApi`) |
 | `PUBLIC_URL` | Sí | Swagger y los retornos de PayPal quedan en `localhost` |
 | `USUARIO_CORREO`, `CONTRASENA_CORREO` (app password de Gmail), `PROVIDER_CORREO=gmail` | Para recuperación de clave | "¿Olvidaste tu contraseña?" falla; el log dice exactamente qué falta |
 | `PAYPAL_MODE`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` | Para pagar | El checkout reporta PayPal no configurado |
@@ -65,8 +65,12 @@ origen (`:4101`) → login, `/inicio`, `/catalogo`, imágenes de `/img`, `/usuar
 | `VITE_API_URL` | `https://api-reposteria.onrender.com` |
 | `VITE_BASE_PATH` | `/ApiReposteriaApi/` (debe coincidir con el nombre del repo) |
 
-> `FRONTEND_URL` acepta lista separada por comas, p. ej.
-> `https://juandi022.github.io, http://localhost:5173` para tener Pages y el dev local a la vez.
+> `FRONTEND_URL` acepta lista separada por comas para CORS, p. ej.
+> `https://juandi022.github.io/ApiReposteriaApi, http://localhost:5173`.
+> La **primera** entrada se usa para redirigir de vuelta desde PayPal, así que
+> debe ser la URL base del sitio en Pages **con** `/ApiReposteriaApi`.
+> Sin ese subdirectorio, PayPal vuelve a `https://juandi022.github.io/catalogo…`
+> y GitHub Pages muestra *Site not found* (404).
 
 ## FASE 1 — TiDB Cloud (la base de datos en la nube)
 
@@ -101,7 +105,7 @@ Si la base está mal configurada, el proceso ahora **se sale con error** en vez 
 2. **New+ → Blueprint** → selecciona `juandi022/ApiReposteriaApi`. Render lee `render.yaml` y te pedirá una por una las variables con `sync: false` (pega los valores: credenciales de TiDB, `CLAVE_TOKEN`, admin, Gmail, PayPal).
    - ⚠️ `DB_PORT` **no** se pregunta: viene fijado en `render.yaml` (`4000`). Debe ser el mismo que muestra *Connect* en TiDB; si tu instancia indica otro, cámbialo en `render.yaml` y haz push antes del deploy. Un puerto equivocado da `connect ETIMEDOUT`.
    - ⚠️ Render no sabe de ramas: `render.yaml` apunta a **`main`**. Commitea y mérgela a `main` (por PR o `git checkout main && git merge …`) **antes** de correr el Blueprint.
-   - Pega también `PUBLIC_URL` y `FRONTEND_URL`: sin ellas el retorno de PayPal y el CORS quedan mal. `FRONTEND_URL` acepta lista separada por comas.
+   - Pega también `PUBLIC_URL` y `FRONTEND_URL`: sin ellas el retorno de PayPal y el CORS quedan mal. `FRONTEND_URL` debe incluir el subdirectorio del repo (`https://juandi022.github.io/ApiReposteriaApi`); si usas una lista para CORS, la primera entrada es la que recibe el retorno de PayPal.
 3. Si prefieres hacerlo a mano (sin blueprint): **New → Web Service**, Node, build `npm ci`, start `npm start`, health check `/api/health`, y las mismas variables.
 4. URL resultante: `https://api-reposteria.onrender.com` (el nombre lo eliges; puede cambiar si hay colisión).
 5. Verifica: `https://api-reposteria.onrender.com/api/health` → `{"ok":true,"db":"up"}`. El primer arranque corre sync+seed solos.
@@ -149,7 +153,7 @@ Con `PUBLIC_URL` definida alcanza: los retornos se arman sola. Si falta, el log 
 3. **TiDB Starter**: 5 GiB y límites de request units — de sobra para proyecto escolar.
 4. **Render free**: 512 MB RAM, 750 h/mes — alcanza para 1 servicio 24/7 (~730 h). No crees un segundo servicio gratis en la cuenta.
 5. **Koyeb/Fly/Oracle** ya NO son opciones sin tarjeta en 2026 (Oracle y Koyeb exigen tarjeta; Fly eliminó su free tier).
-6. **CORS**: con `FRONTEND_URL` definida la API solo contesta a esos orígenes. Sin cabecera `Origin` (curl, Swagger UI, enlace directo) sigue funcionando. Para otro dominio, agregalo a la lista separada por comas.
+6. **CORS**: con `FRONTEND_URL` definida la API solo contesta a esos orígenes. Sin cabecera `Origin` (curl, Swagger UI, enlace directo) sigue funcionando. Para otro dominio, agregalo a la lista separada por comas (la primera entrada se usa para el retorno de PayPal).
 
 ## Troubleshooting rápido
 
@@ -165,7 +169,8 @@ Con `PUBLIC_URL` definida alcanza: los retornos se arman sola. Si falta, el log 
 | El sitio dice *"No se pudo conectar con el servidor"* | Servicio dormido o caído | UptimeRobot + esperar el cold start; `Render → Logs → "Servidor corriendo en el puerto"` |
 | API responde lentísima la 1ª vez | Servicio dormido | UptimeRobot + espera; con `healthCheckPath` Render no enruta tráfico hasta que la BD conteste |
 | Página en blanco con CSS/JS 404 | `VITE_BASE_PATH` no coincide con el nombre del repo | Debe ser `/NombreExactoRepo/` (el workflow ahora lo avisa en el log) |
-| F5 en /login da 404 | 404.html no publicado | El workflow falla si `client/dist/404.html` no existe; mirá ese paso |
+| Al volver de PayPal aparece *Site not found* de GitHub Pages (`https://usuario.github.io/catalogo?pago=…`) | `FRONTEND_URL` sin el subdirectorio del repo | Pon `https://usuario.github.io/ApiReposteriaApi` (sin barra final) y reinicia el servicio |
+| F5 en /login o un enlace profundo devuelve HTTP 404 pero igual carga la app | Es el fallback normal de Pages: sirve `404.html` (copia del index) | No es un error; el navegador renderiza la SPA. Si ves el 404 de GitHub, el `404.html` no se publicó |
 | Login funciona pero imágenes rotas | Imagen en BD apuntando a archivo no subido | Usa el truco del punto 1 |
 | TiDB: error de FK/ALTER | Quirk de versión | Prueba FASE 1 desde local primero; si falla, ajustamos `migraciones.ts` |
 

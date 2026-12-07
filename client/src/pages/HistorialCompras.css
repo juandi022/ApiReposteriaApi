@@ -1,0 +1,11 @@
+/* Historial de compras: reutiliza la paleta de GestionUsuarios.css y Pedidos.css.
+   Aquí solo se agregan los filtros por estado (chips) de esta pantalla. */
+
+.filtros-estado{display:flex;flex-wrap:wrap;gap:8px;padding:18px 22px 4px}
+.chip-filtro{border:1px solid #bebebe;background:#fff;color:#6b452a;border-radius:999px;padding:7px 15px;font:700 11px Manrope,sans-serif;cursor:pointer}
+.chip-filtro:hover{background:#f4f4f4}
+.chip-filtro.activo{background:#8a4d2d;border-color:#8a4d2d;color:#fff}
+
+@media(max-width:600px){
+  .filtros-estado{padding:14px 16px 4px}
+}

@@ -1,5 +1,9 @@
 # Blueprint de Render — alternativa a crear el servicio a mano en el dashboard.
 # Render → New → Blueprint → apunta a este repo.
+#
+# NODE_ENV: Render lo fija a "production" en tiempo de ejecución (no en el
+# build), así que npm ci instala también las devDependencies. No hace falta —
+# ni conviene — definirlo aquí.
 services:
   - type: web
     name: api-reposteria
@@ -7,8 +11,10 @@ services:
     plan: free
     branch: main
     region: ohio # elige el más cercano disponible gratis
-    buildCommand: npm ci
-    startCommand: npx tsx src/server.ts
+    buildCommand: npm ci # instala los workspaces client/ y server/
+    startCommand: npm start # = npm run start -w server = tsx src/server.ts (cwd: server/)
+    healthCheckPath: /api/health # Render no enruta tráfico si la BD no responde
+    autoDeployTrigger: commit
     envVars:
       - key: NODE_VERSION
         value: "22"
@@ -24,7 +30,9 @@ services:
         value: reposteria
       - key: DB_SSL
         value: "true"
-      - key: CLAVE_TOKEN
+      # - key: DB_CA # solo si TiDB rechaza el certificado de autoridad público
+      #   value: ./certs/tidb-ca.pem
+      - key: CLAVE_TOKEN # firma JWT; mínima 5 caracteres, usar una larga y secreta
         sync: false
       - key: ADMIN_USERNAME
         sync: false
@@ -33,7 +41,9 @@ services:
       - key: ADMIN_PASSWORD
         sync: false
       - key: FRONTEND_URL # https://juandi022.github.io/ApiReposteriaApi
-        sync: false
+        sync: false # también limita el CORS; acepta lista separada por comas
+      - key: PUBLIC_URL # https://api-reposteria.onrender.com
+        sync: false # URL de esta API: Swagger y retornos de PayPal
       - key: PROVIDER_CORREO
         value: gmail
       - key: USUARIO_CORREO
@@ -58,3 +68,9 @@ services:
         value: "15"
       - key: EXPIRACION_PIN_MINUTOS
         value: "15"
+      # Imágenes de productos. El disco del plan gratuito es efímero: se vacía
+      # en cada deploy. Con un disco persistente (planes de pago) se apunta a él:
+      #   disk: { name: imagenes, mountPath: /var/data, sizeGB: 1 }
+      # y aquí RUTA_IMAGENES=/var/data/img
+      - key: RUTA_IMAGENES
+        value: ./public/img

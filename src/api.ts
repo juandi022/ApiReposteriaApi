@@ -1,3 +1,4 @@
+import type { RolApi } from './interfaces/Usuario'
 import type { Id, UsuarioSesion } from './tipos'
 
 const BASE = import.meta.env.VITE_API_URL || ''
@@ -199,6 +200,58 @@ export const actualizarContrasena = (datos: DatosActualizarContrasena) =>
 
 export const obtenerPerfil = () => api<{ usuario?: UsuarioSesion }>('/perfil')
 export const cerrarSesion = () => api<unknown>('/cerrarsesion', { method: 'POST' })
+
+export interface FuncionApi {
+  fncod: string
+  fndsc: string
+  fnest: string
+  fntyp: string
+}
+
+export interface FuncionRolApi {
+  rolescod: string
+  fncod: string
+  fnrolest: string | null
+  fnexp: string | null
+}
+
+export interface RespuestaAsignacion {
+  mensaje?: string
+  datos?: FuncionRolApi
+}
+
+export const listarFunciones = () => apiModulo<FuncionApi[]>('/funciones')
+export const crearFuncion = (datos: Record<string, unknown>) =>
+  apiModulo<FuncionApi>('/funciones/guardar', { method: 'POST', body: datos })
+export const actualizarFuncion = (fncod: Id, datos: Record<string, unknown>) =>
+  apiModulo<FuncionApi>(`/funciones/actualizar${construirQuery({ fncod })}`, {
+    method: 'PUT',
+    body: datos,
+  })
+export const eliminarFuncion = (fncod: Id) =>
+  apiModulo<{ message?: string }>(`/funciones/eliminar${construirQuery({ fncod })}`, {
+    method: 'DELETE',
+  })
+
+export const listarRoles = () => apiModulo<RolApi[]>('/roles')
+
+export const listarFuncionesRoles = () => apiModulo<FuncionRolApi[]>('/funciones-roles')
+export const crearFuncionRol = (datos: Record<string, unknown>) =>
+  apiModulo<RespuestaAsignacion>('/funciones-roles/guardar', { method: 'POST', body: datos })
+export const actualizarFuncionRol = (
+  rolescod: Id,
+  fncod: Id,
+  datos: Record<string, unknown>,
+) =>
+  apiModulo<RespuestaAsignacion>(
+    `/funciones-roles/actualizar${construirQuery({ rolescod, fncod })}`,
+    { method: 'PUT', body: datos },
+  )
+export const eliminarFuncionRol = (rolescod: Id, fncod: Id) =>
+  apiModulo<{ mensaje?: string }>(
+    `/funciones-roles/eliminar${construirQuery({ rolescod, fncod })}`,
+    { method: 'DELETE' },
+  )
 
 /* Red de suministro: proveedores */
 

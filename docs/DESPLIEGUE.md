@@ -49,7 +49,7 @@ origen (`:4101`) → login, `/inicio`, `/catalogo`, imágenes de `/img`, `/usuar
 | `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Sí | Sembrar con `admin` / `Admin1234.` y dejar un aviso en el log: cuenta conocible públicamente |
 | `FRONTEND_URL` | Sí | CORS abierto a todo origen + el retorno de PayPal va a `localhost`. En Pages debe ser la URL base **con el subdirectorio del repo** (ej. `https://juandi022.github.io/ApiReposteriaApi`) |
 | `PUBLIC_URL` | Sí | Swagger y los retornos de PayPal quedan en `localhost` |
-| `USUARIO_CORREO`, `CONTRASENA_CORREO` (app password de Gmail), `PROVIDER_CORREO=gmail` | Para recuperación de clave | "¿Olvidaste tu contraseña?" falla; el log dice exactamente qué falta |
+| `USUARIO_CORREO`, `CONTRASENA_CORREO`, `PROVIDER_CORREO=gmail` | Para recuperación de clave | Solo funciona en Render **de pago** (el plan free bloquea los puertos SMTP 25/465/587). En free usa `SMTP_HOST`/`SMTP_PORT` con un relay en 2525 (ver *Correos*) |
 | `PAYPAL_MODE`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` | Para pagar | El checkout reporta PayPal no configurado |
 | `PAYPAL_RETURN_URL`, `PAYPAL_CANCEL_URL` | No | Se derivan solas de `PUBLIC_URL` |
 | `EXPIRACION_SESION_MINUTOS` (120), `MAX_INTENTOS_LOGIN` (5), `MINUTOS_BLOQUEO_LOGIN` (15), `EXPIRACION_PIN_MINUTOS` (15) | No | Caen a defaults (30 / 3 / 1 / 10 min) |
@@ -137,9 +137,24 @@ Con `PUBLIC_URL` definida alcanza: los retornos se arman sola. Si falta, el log 
 
 - Crea cuenta gratis en <https://uptimerobot.com> → **Add New Monitor → HTTP(s)** → `https://api-reposteria.onrender.com/api/health`, intervalo 5 min. Cualquier petición (aunque duerma el servicio) lo despierta; con el ping nunca deberías esperar el cold start de ~1 min.
 
-## Correos (sin paso extra)
+## Correos
 
-`correo.ts` ya usa `service: PROVIDER_CORREO` con 465 → en Render: `PROVIDER_CORREO=gmail`, `USUARIO_CORREO=tu@gmail.com`, `CONTRASENA_CORREO=<contraseña de aplicación de Google>` (Google → Seguridad → Contraseñas de aplicación; requiere 2FA activado).
+`correo.ts` usa el preset de `PROVIDER_CORREO` (Gmail en `465`/TLS) si no hay `SMTP_HOST`. Eso funciona en local, pero **Render en plan free bloquea la salida a los puertos SMTP 25, 465 y 587**; el intento queda ~75 s y termina en `Connection timeout` (`ETIMEDOUT`, `command: 'CONN'`) y un `500` en `/api/security/enviar-pin`.
+
+Dos salidas:
+
+1. **Render de pago** (cualquier instancia que no sea free): Gmail sigue funcionando con `PROVIDER_CORREO=gmail`, `USUARIO_CORREO=tu@gmail.com` y `CONTRASENA_CORREO=<app password de Google sin espacios>`.
+2. **Gratis: relay SMTP en un puerto no bloqueado** (por ejemplo Brevo, que ofrece `2525`). Define además:
+   - `SMTP_HOST=smtp-relay.brevo.com`
+   - `SMTP_PORT=2525`
+   - `SMTP_SECURE=false` (STARTTLS; con 465 sería `true`)
+   - `CORREO_REMITENTE=tu@gmail.com` si el remitente verificado en el proveedor no es el usuario SMTP
+
+   En ese caso `USUARIO_CORREO` y `CONTRASENA_CORREO` son las credenciales SMTP del proveedor (Brevo las muestra en *SMTP & API → SMTP*), no la app password de Gmail.
+
+   Alternativa equivalente: la API HTTPS del proveedor (Resend, Brevo, SendGrid) sobre el puerto 443, que Render no bloquea; requiere adaptar `correo.ts` a esa API.
+
+> El **plan free de Resend** solo entrega al correo dueño de la cuenta (`onboarding@resend.dev`), así que para enviar a cualquier usuario conviene un proveedor con remitente verificado (Brevo) o Render de pago.
 
 ---
 
@@ -165,6 +180,7 @@ Con `PUBLIC_URL` definida alcanza: los retornos se arman sola. Si falta, el log 
 | Render: `AVISO: FRONTEND_URL / PUBLIC_URL no está definida` | Faltan esas variables en el servicio | Ponlas; si no, el retorno de PayPal apunta a `localhost` y el pago nunca se confirma |
 | Render: `AVISO: se usará la contraseña de ejemplo para el administrador` | Falta `ADMIN_PASSWORD` | Definí `ADMIN_USERNAME`/`ADMIN_EMAIL`/`ADMIN_PASSWORD` y cambiá la clave al primer login |
 | Render: `CORS: origen rechazado https://…` en los logs | El frontend se sirve desde un origen que no está en `FRONTEND_URL` | Agregalo a la lista separada por comas |
+| Render: `Error al enviar el correo … Connection timeout` / `ETIMEDOUT` con `command: 'CONN'`, y `/api/security/enviar-pin` responde 500 tras ~75 s | El plan **free** de Render bloquea los puertos SMTP 25/465/587 (Gmail usa 465) | Usá un relay en `2525` (`SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE=false`, ver *Correos*) o pasá el servicio a un plan de pago |
 | El sitio dice *"La API no encontró esa ruta / devolvió una página web en lugar de datos"* | `VITE_API_URL` apunta al frontend o faltó en el build | Corregí la variable en Actions → Variables y re-deployá |
 | El sitio dice *"No se pudo conectar con el servidor"* | Servicio dormido o caído | UptimeRobot + esperar el cold start; `Render → Logs → "Servidor corriendo en el puerto"` |
 | API responde lentísima la 1ª vez | Servicio dormido | UptimeRobot + espera; con `healthCheckPath` Render no enruta tráfico hasta que la BD conteste |

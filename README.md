@@ -50,7 +50,7 @@ docs/DESPLIEGUE.md              guía de despliegue (Render + TiDB + Pages)
 
 - Node.js **22.12 o superior** (Vite 8 lo exige; ver `engines` en `package.json`).
 - MySQL local **o** un cluster TiDB Cloud Starter (sin tarjeta).
-- Para el envío de correos: una *app password* de Gmail (requiere 2FA en la cuenta).
+- Para el envío de correos: una *app password* de Gmail (requiere 2FA). En Render free hay que usar un relay en el puerto `2525` (ver `docs/DESPLIEGUE.md` → *Correos*).
 
 ## Puesta en marcha local
 

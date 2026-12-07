@@ -1,52 +1,23 @@
 {
-    "name": "api_ss",
-    "version": "1.0.0",
-    "description": "",
-    "main": "index.js",
-    "scripts": {
-        "dev": "nodemon --exec tsx src/server.ts",
-        "test": "echo \"Error: no test specified\" && exit 1"
-    },
-    "keywords": [],
-    "author": "Ing. Carlos Antonio Flores",
-    "license": "ISC",
-    "type": "module",
-    "dependencies": {
-        "bcrypt": "^6.0.0",
-        "cors": "^2.8.6",
-        "dotenv": "^18.0.8",
-        "express": "^5.2.1",
-        "express-validator": "^7.3.2",
-        "morgan": "^1.12.1",
-        "multer": "^2.0.2",
-        "mysql2": "^3.24.4",
-        "nodemailer": "^10.5.0",
-        "nodemon": "^3.1.14",
-        "passport": "^0.7.0",
-        "passport-jwt": "^4.0.1",
-        "sequelize": "^6.37.8",
-        "swagger-jsdoc": "^6.2.8",
-        "swagger-ui-express": "^5.0.1"
-    },
-    "devDependencies": {
-        "@types/bcrypt": "^6.0.0",
-        "@types/cors": "^2.8.19",
-        "@types/express": "^5.0.6",
-        "@types/jsonwebtoken": "^9.0.10",
-        "@types/morgan": "^1.9.10",
-        "@types/multer": "^2.0.0",
-        "@types/node": "^26.6.4",
-        "@types/nodemailer": "^8.0.2",
-        "@types/passport": "^1.0.17",
-        "@types/passport-jwt": "^4.0.1",
-        "@types/swagger-jsdoc": "^6.0.4",
-        "@types/swagger-ui-express": "^4.1.8",
-        "ts-node-dev": "^2.0.0",
-        "tsx": "^4.23.15",
-        "turbo": "^2.11.5",
-        "typescript": "^7.0.2"
-    },
-    "allowScripts": {
-        "bcrypt@6.0.0": true
-    }
+  "name": "reposteria-monorepo",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "npm run dev -w client",
+    "dev:api": "npm run dev -w server",
+    "build": "npm run build -w client",
+    "preview": "npm run preview -w client",
+    "start": "npm run start -w server",
+    "lint": "npm run lint -w client",
+    "typecheck": "npm run typecheck -w client && npm run typecheck -w server",
+    "seed:catalogo": "npm run seed:catalogo -w server"
+  }
 }

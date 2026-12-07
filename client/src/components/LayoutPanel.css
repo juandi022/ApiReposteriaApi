@@ -1,0 +1,394 @@
+/* Estilos del shell reutilizable: barra lateral, encabezado y pie de página.
+   Las pantallas solo aportan el contenido y usan las clases compartidas. */
+
+.admin-shell {
+  min-height: 100vh;
+  display: flex;
+  background: #e6e6e6;
+  color: #4b362f;
+}
+
+/* Barra lateral */
+
+.sidebar {
+  width: 250px;
+  background: #fff;
+  border-right: 1px solid #bebebe;
+  display: flex;
+  flex-direction: column;
+  padding: 26px 18px;
+  position: fixed;
+  inset: 0 auto 0 0;
+  overflow-y: auto;
+  z-index: 20;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 0 8px 30px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.brand-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #e6e6e6;
+  color: #6b452a;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.brand strong,
+.brand span,
+.user-chip strong,
+.user-chip span {
+  display: block;
+}
+
+.brand strong {
+  font: 800 16px Manrope, sans-serif;
+  letter-spacing: -0.3px;
+}
+
+.brand span {
+  font-size: 11px;
+  color: #999999;
+  margin-top: 2px;
+}
+
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.side-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #9ba1aa;
+  padding: 0 10px 10px;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 13px;
+  border-radius: 9px;
+  color: #4b362f;
+  font-weight: 600;
+  font-size: 13px;
+  text-decoration: none;
+  transition: background 0.15s, color 0.15s;
+}
+
+.nav-item svg {
+  flex-shrink: 0;
+}
+
+.nav-item:hover {
+  background: #f4f4f4;
+}
+
+.nav-item.active {
+  background: #e6e6e6;
+  color: #4b362f;
+}
+
+.sidebar-bottom {
+  margin-top: auto;
+  border-top: 1px solid #eceef1;
+  padding: 18px 5px 0;
+}
+
+.user-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #bebebe;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  color: #6b452a;
+  flex-shrink: 0;
+}
+
+.user-chip strong {
+  font-size: 12px;
+}
+
+.user-chip span {
+  font-size: 10px;
+  color: #999999;
+  margin-top: 3px;
+}
+
+.logout-btn {
+  width: 100%;
+  margin-top: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid #bebebe;
+  border-radius: 8px;
+  background: #fff;
+  color: #6b452a;
+  padding: 9px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.logout-btn:hover {
+  background: #e6e6e6;
+}
+
+.logout-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Contenido y encabezado */
+
+.main-content {
+  margin-left: 250px;
+  width: calc(100% - 250px);
+  min-width: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  height: 67px;
+  background: #fff;
+  border-bottom: 1px solid #bebebe;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 42px;
+  font-size: 12px;
+}
+
+.breadcrumb {
+  color: #9ba1aa;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.top-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #6b452a;
+  font-size: 11px;
+}
+
+.top-status span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #8a4d2d;
+}
+
+.page-content {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Las pantallas usan `margin: 0 auto`; con flex, los márgenes automáticos
+   anulan el estiramiento y el ancho se desborda. Forzamos el 100%. */
+.main-content > .page-content {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  min-width: 0;
+}
+
+/* Pie de página */
+
+.panel-footer {
+  margin-top: auto;
+  border-top: 1px solid #bebebe;
+  background: #fff;
+  padding: 16px 42px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 18px;
+  font-size: 11px;
+  color: #6b452a;
+}
+
+.panel-footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.panel-footer a {
+  color: #6b452a;
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.panel-footer a:hover {
+  text-decoration: underline;
+}
+
+/* Tarjetas informativas de la pantalla de inicio */
+
+.info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 15px;
+  margin-bottom: 23px;
+}
+
+.info-grid .summary-card strong {
+  font-size: 13px;
+  word-break: break-word;
+}
+
+/* Navegación de módulos (pantalla de inicio) */
+
+.modulos .modulo-boton {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+
+.modulo-texto {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.modulo-boton .modulo-icono {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: #e6e6e6;
+  color: #6b452a;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+@media (max-width: 850px) {
+  .sidebar {
+    width: 205px;
+  }
+
+  .main-content {
+    margin-left: 205px;
+    width: calc(100% - 205px);
+  }
+
+  .topbar {
+    padding: 0 22px;
+  }
+
+  .panel-footer {
+    padding: 16px 22px;
+  }
+}
+
+@media (max-width: 600px) {
+  .admin-shell {
+    display: block;
+  }
+
+  .sidebar {
+    position: static;
+    width: 100%;
+    height: auto;
+    padding: 14px 16px;
+  }
+
+  .brand {
+    padding: 0 4px 12px;
+  }
+
+  .sidebar-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .nav-group {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .side-label {
+    display: none;
+  }
+
+  .nav-item {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+
+  .sidebar-bottom {
+    margin-top: 12px;
+    padding: 12px 4px 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .logout-btn {
+    width: auto;
+    margin-top: 0;
+  }
+
+  .main-content {
+    margin: 0;
+    width: 100%;
+  }
+
+  .topbar {
+    height: auto;
+    min-height: 52px;
+    padding: 10px 16px;
+    flex-wrap: wrap;
+  }
+
+  .top-status {
+    display: none;
+  }
+
+  .panel-footer {
+    padding: 14px 16px;
+  }
+}

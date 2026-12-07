@@ -8,7 +8,7 @@
 >
 > ```
 > GitHub Pages ──VITE_API_URL──► Render (Express) ──TLS──► TiDB Cloud (MySQL en la nube)
->  (client/dist/)                       api-reposteria.onrender.com   gateway-*.tidbcloud.com:443
+>  (client/dist/)                       api-reposteria.onrender.com   gateway-*.tidbcloud.com:4000
 > ```
 
 ## Estado del código (ya en el repo)
@@ -43,7 +43,7 @@ origen (`:4101`) → login, `/inicio`, `/catalogo`, imágenes de `/img`, `/usuar
 | Variable | Obligatoria | Qué pasa si falta |
 |---|---|---|
 | `DB_HOST`, `DB_USER`, `DB_PASSWORD` | Sí | El arranque falla y el deploy queda en rojo (`Error al conectar con la base de datos`) |
-| `DB_PORT` = `443`, `DB_SSL` = `true`, `DB_NAME` = `reposteria` | Sí | `443`/TLS mal → TiDB rechaza la conexión |
+| `DB_PORT` = `4000`, `DB_SSL` = `true`, `DB_NAME` = `reposteria` | Sí | Puerto incorrecto → `connect ETIMEDOUT`; TLS mal → TiDB rechaza la conexión |
 | `DB_CA` | No | Solo si el certificado de TiDB no valida con las CA públicas |
 | `CLAVE_TOKEN` | Sí | **El servicio no arranca** (exige ≥5 caracteres). Token largo y aleatorio |
 | `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Sí | Sembrar con `admin` / `Admin1234.` y dejar un aviso en el log: cuenta conocible públicamente |
@@ -72,7 +72,7 @@ origen (`:4101`) → login, `/inicio`, `/catalogo`, imágenes de `/img`, `/usuar
 
 1. Entra a <https://tidbcloud.com> → **Sign up with GitHub** (misma cuenta `juandi022`). Sin tarjeta.
 2. Crea instancia: **Create Cluster → Starter (MySQL-compatible)** → región `us-east-1` o la más cercana → nombre `reposteria-cloud`.
-3. Te dará credenciales: host (tipo `gateway-xxx.aws.us-east-1.prod.sql.tidb.mx.gcp.tidbcloud.com`), **puerto 443**, usuario (formato `nombre.tiid`) y contraseña. Guárdalas.
+3. Te dará credenciales: host (tipo `gateway01.us-east-1.prod.aws.tidbcloud.com`), **puerto `4000`** (el que muestra *Connect*; algunas instancias indican `443`), usuario (formato `nombre.tiid`) y contraseña. Guárdalas. **Si el puerto no coincide con el de Connect, la conexión queda en `ETIMEDOUT`.**
 4. En el **SQL Editor** de TiDB, crea la base:
    ```sql
    CREATE DATABASE IF NOT EXISTS reposteria CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -82,8 +82,8 @@ origen (`:4101`) → login, `/inicio`, `/catalogo`, imágenes de `/img`, `/usuar
 ### Prueba local contra la nube (antes de desplegar)
 Temporalmente en `server/.env`:
 ```env
-DB_HOST=gateway-xxx.aws.us-east-1.prod.sql.tidb.mx.gcp.tidbcloud.com
-DB_PORT=443
+DB_HOST=gateway01.us-east-1.prod.aws.tidbcloud.com
+DB_PORT=4000
 DB_USER=tu_usuario.tiid
 DB_PASSWORD=***
 DB_NAME=reposteria
@@ -99,6 +99,7 @@ Si la base está mal configurada, el proceso ahora **se sale con error** en vez 
 
 1. <https://render.com> → **Sign up with GitHub**. Sin tarjeta.
 2. **New+ → Blueprint** → selecciona `juandi022/ApiReposteriaApi`. Render lee `render.yaml` y te pedirá una por una las variables con `sync: false` (pega los valores: credenciales de TiDB, `CLAVE_TOKEN`, admin, Gmail, PayPal).
+   - ⚠️ `DB_PORT` **no** se pregunta: viene fijado en `render.yaml` (`4000`). Debe ser el mismo que muestra *Connect* en TiDB; si tu instancia indica otro, cámbialo en `render.yaml` y haz push antes del deploy. Un puerto equivocado da `connect ETIMEDOUT`.
    - ⚠️ Render no sabe de ramas: `render.yaml` apunta a **`main`**. Commitea y mérgela a `main` (por PR o `git checkout main && git merge …`) **antes** de correr el Blueprint.
    - Pega también `PUBLIC_URL` y `FRONTEND_URL`: sin ellas el retorno de PayPal y el CORS quedan mal. `FRONTEND_URL` acepta lista separada por comas.
 3. Si prefieres hacerlo a mano (sin blueprint): **New → Web Service**, Node, build `npm ci`, start `npm start`, health check `/api/health`, y las mismas variables.
@@ -154,7 +155,8 @@ Con `PUBLIC_URL` definida alcanza: los retornos se arman sola. Si falta, el log 
 
 | Síntoma | Causa probable | Arreglo |
 |---|---|---|
-| Render: `Error al conectar con la base de datos` y el deploy **falla** (ya no queda colgado) | `DB_SSL` sin `true`, puerto ≠ 443, o credenciales mal | Revisa env vars; si es error de certificado, baja el CA y pon `DB_CA` |
+| Render: `Error al conectar con la base de datos` y el deploy **falla** (ya no queda colgado) | `DB_SSL` sin `true`, puerto incorrecto, firewall de TiDB o credenciales mal | Revisa env vars; el Starter usa **4000** (no 443). Si es error de certificado, baja el CA y pon `DB_CA` |
+| Render: `connect ETIMEDOUT` (sin mensaje de TLS/contraseña) | Se está conectando a un puerto que TiDB no expone (típico: `DB_PORT=443` cuando Connect dice `4000`) o la IP de Render no está permitida | Pon el puerto exacto de *Connect* y revisa TiDB → Settings → Networking (firewall) |
 | Render: `Tiempo de espera agotado (60s) en: conexión a la base de datos` | La nube no responde o hay firewall de por medio | Probá desde otra red o subí `LIMITE_ARRANQUE_MS` |
 | Render: `AVISO: FRONTEND_URL / PUBLIC_URL no está definida` | Faltan esas variables en el servicio | Ponlas; si no, el retorno de PayPal apunta a `localhost` y el pago nunca se confirma |
 | Render: `AVISO: se usará la contraseña de ejemplo para el administrador` | Falta `ADMIN_PASSWORD` | Definí `ADMIN_USERNAME`/`ADMIN_EMAIL`/`ADMIN_PASSWORD` y cambiá la clave al primer login |

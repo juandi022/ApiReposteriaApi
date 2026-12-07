@@ -6,8 +6,8 @@
 -- Cómo ejecutarlo (elige una opción):
 --   a) Desde la terminal MySQL:
 --        mysql -u seminario -p proyecto < scripts/seed-catalogo.sql
---   b) En MySQL Workbench: abrir este archivo y ejecutarlo completo.
---   c) Con el proyecto:  npm run seed:catalogo   (usa el .env de la raíz)
+--   b) En MySQL Workbench: seleccionar la base de datos y ejecutar el archivo.
+--   c) Con el proyecto:  npm run seed:catalogo   (usa DB_NAME de server/.env)
 --
 -- El script es IDEMPOTENTE: cada producto solo se inserta si todavía no
 -- existe otro con el mismo nombre, así que se puede ejecutar varias veces
@@ -22,8 +22,6 @@
 --   imagen        VARCHAR(255)  opcional (se sube luego desde el catálogo)
 --   estado        BOOLEAN (1 = activo; el borrado es lógico, nunca físico)
 -- ============================================================================
-
-USE proyecto;
 
 -- ---------------------------------------------------------------
 -- Repostería clásica

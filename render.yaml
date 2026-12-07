@@ -21,7 +21,7 @@ services:
       - key: DB_HOST # gateway-xxx.aws.us-east-1.prod.sql.tidb.mx.gcp.tidbcloud.com
         sync: false
       - key: DB_PORT
-        value: "443" # TiDB Cloud usa 443, no 3306
+        value: "4000" # el puerto que muestra Connect en TiDB (Starter: 4000, no 3306)
       - key: DB_USER # formato: usuario.tiid
         sync: false
       - key: DB_PASSWORD

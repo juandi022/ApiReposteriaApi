@@ -10,7 +10,7 @@ Monorepo con **npm workspaces**, cada mitad con su propia carpeta y `package.jso
 |---|---|
 | Frontend (`client/`) | React 19, React Router 7, Vite 8, Tailwind 4, lucide-react, TypeScript 7, ESLint 10 |
 | Backend (`server/`) | Express 5, Sequelize 6 (dialecto MySQL), Passport-JWT, express-validator, Nodemailer, multer, Swagger |
-| Datos | MySQL local o TiDB Cloud (MySQL compatible, TLS en puerto 443) |
+| Datos | MySQL local o TiDB Cloud (MySQL compatible, TLS en el puerto que indica *Connect*; Starter: 4000) |
 | Despliegue | GitHub Pages (frontend) + Render (API) — ver [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md) |
 
 ---
@@ -64,7 +64,7 @@ DB_USER=root
 DB_PASSWORD=tu_clave
 DB_NAME=reposteria
 # en la nube (TiDB) hacen falta además:
-# DB_SSL=true  DB_PORT=443  DB_USER=usuario.tiid
+# DB_SSL=true  DB_PORT=4000  DB_USER=usuario.tiid
 
 # firma de los JWT: mínimo 5 caracteres, usar uno largo y aleatorio
 CLAVE_TOKEN=cambia-esto-por-un-secreto-largo

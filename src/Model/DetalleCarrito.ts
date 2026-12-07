@@ -7,6 +7,13 @@ import {
 } from "sequelize";
 import db from "../Configs/db.js";
 
+// Soft-delete estándar: las filas nunca se borran, pasan a "Inactivo"
+// para no romper claves foráneas ni perder historial.
+export enum EstadoDetalleCarrito {
+    ACTIVO = "Activo",
+    INACTIVO = "Inactivo"
+}
+
 export class DetalleCarrito extends Model<
     InferAttributes<DetalleCarrito>,
     InferCreationAttributes<DetalleCarrito>
@@ -16,6 +23,7 @@ export class DetalleCarrito extends Model<
     declare id_producto: number;
     declare cantidad: number;
     declare precio_unitario: string;
+    declare estado: CreationOptional<EstadoDetalleCarrito>;
 }
 
 DetalleCarrito.init(
@@ -41,6 +49,11 @@ DetalleCarrito.init(
         precio_unitario: {
             type: DataTypes.DECIMAL(12, 2),
             allowNull: false
+        },
+        estado: {
+            type: DataTypes.ENUM(...Object.values(EstadoDetalleCarrito)),
+            allowNull: false,
+            defaultValue: EstadoDetalleCarrito.ACTIVO
         }
     },
     {

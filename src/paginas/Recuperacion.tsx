@@ -1,12 +1,13 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { type ChangeEvent, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { enviarPin } from '../api'
 import { useEnvio } from '../auth/useEnvio'
-import { validarCampo, validarFormulario, type ReglaCampo } from '../auth/validaciones'
+import type { ReglaCampo } from '../auth/validaciones'
+import { useFormularioValidado } from '../hooks/useFormularioValidado'
 import Encabezado from '../componentes/Encabezado'
 import { AlertaValidacion, CampoValidado } from '../componentes/Validacion'
 
-interface FormularioRecuperacion {
+type FormularioRecuperacion = {
   username: string
   useremail: string
 }
@@ -28,30 +29,25 @@ const REGLAS_RECUPERACION: Record<keyof FormularioRecuperacion, ReglaCampo> = {
 
 export default function Recuperacion() {
   const navegar = useNavigate()
-  const [formulario, setFormulario] = useState<FormularioRecuperacion>({ username: '', useremail: '' })
-  const [erroresCampos, setErroresCampos] = useState<Record<string, string>>({})
+  const {
+    datos: formulario,
+    errores: erroresCampos,
+    cambiarCampo,
+    validar,
+  } = useFormularioValidado<FormularioRecuperacion>(
+    { username: '', useremail: '' },
+    () => REGLAS_RECUPERACION,
+  )
   const { error, cargando, enviar, setError } = useEnvio()
 
   const cambiar = (campo: keyof FormularioRecuperacion) => (evento: ChangeEvent<HTMLInputElement>) => {
-    const valor = evento.target.value
     setError('')
-    setFormulario((actual) => ({ ...actual, [campo]: valor }))
-    if (erroresCampos[campo]) {
-      const msg = validarCampo(valor, REGLAS_RECUPERACION[campo])
-      setErroresCampos((actual) => {
-        const copia = { ...actual }
-        if (msg) copia[campo] = msg
-        else delete copia[campo]
-        return copia
-      })
-    }
+    cambiarCampo(campo, evento.target.value)
   }
 
   const hacerRecuperacion = (evento: FormEvent<HTMLFormElement>) =>
     enviar(evento, async () => {
-      const validacion = validarFormulario(formulario, REGLAS_RECUPERACION)
-      setErroresCampos(validacion)
-      if (Object.keys(validacion).length > 0) {
+      if (!validar()) {
         return
       }
       const { username, useremail } = formulario

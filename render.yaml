@@ -1,0 +1,60 @@
+# Blueprint de Render — alternativa a crear el servicio a mano en el dashboard.
+# Render → New → Blueprint → apunta a este repo.
+services:
+  - type: web
+    name: api-reposteria
+    runtime: node
+    plan: free
+    branch: main
+    region: ohio # elige el más cercano disponible gratis
+    buildCommand: npm ci
+    startCommand: npx tsx src/server.ts
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DB_HOST # gateway-xxx.aws.us-east-1.prod.sql.tidb.mx.gcp.tidbcloud.com
+        sync: false
+      - key: DB_PORT
+        value: "443" # TiDB Cloud usa 443, no 3306
+      - key: DB_USER # formato: usuario.tiid
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_NAME
+        value: reposteria
+      - key: DB_SSL
+        value: "true"
+      - key: CLAVE_TOKEN
+        sync: false
+      - key: ADMIN_USERNAME
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: FRONTEND_URL # https://juandi022.github.io/ApiReposteriaApi
+        sync: false
+      - key: PROVIDER_CORREO
+        value: gmail
+      - key: USUARIO_CORREO
+        sync: false
+      - key: CONTRASENA_CORREO # contraseña de aplicación de Gmail
+        sync: false
+      - key: PAYPAL_MODE
+        value: sandbox
+      - key: PAYPAL_CLIENT_ID
+        sync: false
+      - key: PAYPAL_CLIENT_SECRET
+        sync: false
+      - key: PAYPAL_RETURN_URL # https://api-reposteria.onrender.com/api/carrito/paypal/retorno
+        sync: false
+      - key: PAYPAL_CANCEL_URL # https://api-reposteria.onrender.com/api/carrito/paypal/cancelado
+        sync: false
+      - key: EXPIRACION_SESION_MINUTOS
+        value: "120"
+      - key: MAX_INTENTOS_LOGIN
+        value: "5"
+      - key: MINUTOS_BLOQUEO_LOGIN
+        value: "15"
+      - key: EXPIRACION_PIN_MINUTOS
+        value: "15"

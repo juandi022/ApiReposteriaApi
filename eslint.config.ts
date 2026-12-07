@@ -15,6 +15,8 @@ const archivosFrontend = [
   'src/paginas/**/*.tsx',
   'src/interfaces/**/*.ts',
   'src/Services/**/*.ts',
+  'src/hooks/**/*.ts',
+  'src/Utils/formato.ts',
   'vite.config.ts',
   'eslint.config.ts',
   'tailwind.config.ts',

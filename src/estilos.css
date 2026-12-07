@@ -636,8 +636,24 @@ tbody tr:hover td {
   height: 48px;
 }
 
-.detalle-compra {
-  border-left: 4px solid var(--caramelo);
+/* El detalle de la compra se muestra como ventana emergente (modal-detalle) */
+.modal-crud.modal-detalle {
+  width: min(860px, 100%);
+}
+
+.modal-detalle-subtitulo {
+  margin: 6px 0 0;
+  color: var(--gris-medio);
+  font-size: 12px;
+}
+
+.modal-detalle .tabla-wrap {
+  border: 1px solid var(--gris-claro);
+  border-radius: 10px;
+}
+
+.modal-detalle .totales-compra {
+  margin-top: 4px;
 }
 
 .totales-compra {

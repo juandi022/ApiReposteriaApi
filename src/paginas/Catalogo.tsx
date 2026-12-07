@@ -1,48 +1,26 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
-import { ArrowLeft, Eye, ImagePlus, Package, Pencil, Plus, RefreshCw, Search, ShoppingCart, Trash2, X } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowLeft, Eye, History, Pencil, Plus, ShoppingCart, X } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/authContext'
 import { ROLES_ADMINISTRADOR, tieneRol } from '../auth/roles'
-import { validarCampo, validarFormulario, type ReglaCampo } from '../auth/validaciones'
-import { useSearchParams } from 'react-router-dom'
 import LayoutPanel from '../componentes/LayoutPanel'
-import { AlertaValidacion, CampoValidado } from '../componentes/Validacion'
-import { catalogoService, moneda, urlImagen, validarImagen } from '../Services/catalogoService'
-import { useCarrito } from '../hooks/useCarrito'
 import PanelCarrito from '../componentes/PanelCarrito.tsx'
+import PanelMisCompras from '../componentes/PanelMisCompras.tsx'
+import { Alerta } from '../componentes/Alerta'
+import { EncabezadoPagina } from '../componentes/EncabezadoPagina'
+import { EstadoVacio } from '../componentes/EstadoVacio'
+import { TarjetaTabla } from '../componentes/TarjetaTabla'
+import { DetalleProducto } from '../componentes/catalogo/DetalleProducto'
+import { FormularioProducto } from '../componentes/catalogo/FormularioProducto'
+import { TarjetaProducto } from '../componentes/catalogo/TarjetaProducto'
+import { catalogoService } from '../Services/catalogoService'
+import { useCarrito } from '../hooks/useCarrito'
 import type { Producto } from '../interfaces/Producto'
 import type { DatosConfirmarCompra } from '../interfaces/Carrito'
 import './GestionUsuarios.css' // estilos compartidos (shell, tarjetas, formularios, botones)
 import './Catalogo.css'
 
 type Pantalla = 'lista' | 'detalle' | 'agregar' | 'modificar'
-type Formulario = { nombre: string; descripcion: string; precio: string; stock: string }
-
-const inicial: Formulario = { nombre: '', descripcion: '', precio: '', stock: '0' }
-
-const REGLAS_PRODUCTO: Record<keyof Formulario, ReglaCampo> = {
-  nombre: {
-    etiqueta: 'Nombre del producto',
-    requerido: true,
-    minLength: 2,
-    maxLength: 150,
-  },
-  precio: {
-    etiqueta: 'Precio',
-    requerido: true,
-    tipo: 'numero',
-    min: 0.01,
-  },
-  stock: {
-    etiqueta: 'Stock',
-    requerido: true,
-    tipo: 'entero',
-    min: 0,
-  },
-  descripcion: {
-    etiqueta: 'Descripción',
-    maxLength: 255,
-  },
-}
 
 export default function Catalogo() {
   const { usuario } = useAuth()
@@ -50,18 +28,15 @@ export default function Catalogo() {
   const puedeComprar = Boolean(usuario) && !esAdmin
   const carrito = useCarrito(puedeComprar)
   const [carritoAbierto, setCarritoAbierto] = useState(false)
+  const [comprasAbiertas, setComprasAbiertas] = useState(false)
+  const [refrescoCompras, setRefrescoCompras] = useState(0)
   const [parametros] = useSearchParams()
 
   const [productos, setProductos] = useState<Producto[]>([])
   const [pantalla, setPantalla] = useState<Pantalla>('lista')
   const [seleccionado, setSeleccionado] = useState<Producto | null>(null)
-  const [form, setForm] = useState<Formulario>(inicial)
-  const [erroresCampos, setErroresCampos] = useState<Record<string, string>>({})
-  const [archivo, setArchivo] = useState<File | null>(null)
-  const [vistaPrevia, setVistaPrevia] = useState<string | null>(null)
   const [busqueda, setBusqueda] = useState('')
   const [cargando, setCargando] = useState(true)
-  const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState('')
   const [mensaje, setMensaje] = useState('')
 
@@ -98,57 +73,24 @@ export default function Catalogo() {
       setMensaje(texto)
       void cargar()
       void carrito.recargar(false)
+      // El historial se vuelve a pedir al servidor tras una compra exitosa.
+      setRefrescoCompras((v) => v + 1)
     } else {
       setError(texto)
     }
   }, [parametros])
-
-  // Vista previa de la imagen elegida (se libera la URL al cambiar o desmontar)
-  useEffect(() => {
-    if (!archivo) { setVistaPrevia(null); return }
-    const url = URL.createObjectURL(archivo)
-    setVistaPrevia(url)
-    return () => URL.revokeObjectURL(url)
-  }, [archivo])
 
   const filtrados = useMemo(
     () => productos.filter((p) => `${p.nombre} ${p.descripcion ?? ''}`.toLowerCase().includes(busqueda.toLowerCase())),
     [productos, busqueda],
   )
 
-  function actualizarCampo(campo: keyof Formulario, valor: string) {
-    setError('')
-    const siguiente = { ...form, [campo]: valor }
-    setForm(siguiente)
-    if (erroresCampos[campo]) {
-      const msg = validarCampo(valor, REGLAS_PRODUCTO[campo])
-      setErroresCampos((actual) => {
-        const copia = { ...actual }
-        if (msg) copia[campo] = msg
-        else delete copia[campo]
-        return copia
-      })
-    }
-  }
-
   function abrir(tipo: Pantalla, producto?: Producto) {
     // La UI oculta estas opciones a los clientes; el backend igual las rechaza con 403.
     if ((tipo === 'agregar' || tipo === 'modificar') && !esAdmin) return
     setError('')
     setMensaje('')
-    setErroresCampos({})
-    setArchivo(null)
     setSeleccionado(producto ?? null)
-    setForm(
-      producto
-        ? {
-            nombre: producto.nombre,
-            descripcion: producto.descripcion ?? '',
-            precio: String(Number(producto.precio)),
-            stock: String(producto.stock),
-          }
-        : inicial,
-    )
     setPantalla(tipo)
 
     // Al abrir el detalle se refresca el producto desde GET /api/catalogo/:id
@@ -157,17 +99,10 @@ export default function Catalogo() {
     }
   }
 
-  function elegirArchivo(e: ChangeEvent<HTMLInputElement>) {
-    const elegido = e.target.files?.[0]
-    if (!elegido) return
-    const problema = validarImagen(elegido)
-    if (problema) {
-      setError(problema)
-      e.target.value = ''
-      return
-    }
-    setError('')
-    setArchivo(elegido)
+  async function alGuardarProducto(mensajeGuardado: string) {
+    setMensaje(mensajeGuardado)
+    await cargar()
+    setPantalla('lista')
   }
 
   async function confirmarCompra(datos: DatosConfirmarCompra): Promise<string | null> {
@@ -178,53 +113,6 @@ export default function Catalogo() {
     }
     await cargar()
     return respuesta.mensaje
-  }
-
-  async function guardar(e: FormEvent) {
-    e.preventDefault()
-    setError('')
-
-    const validacion = validarFormulario(form, REGLAS_PRODUCTO)
-    setErroresCampos(validacion)
-    if (Object.keys(validacion).length > 0) return
-
-    setGuardando(true)
-    try {
-      if (pantalla === 'agregar') {
-        const nuevo = await catalogoService.crear({
-          nombre: form.nombre.trim(),
-          descripcion: form.descripcion.trim() || undefined,
-          precio: Number(form.precio),
-          stock: Number(form.stock) || 0,
-        })
-        let aviso = 'Producto agregado correctamente.'
-        if (archivo) {
-          try {
-            await catalogoService.subirImagen(nuevo.id_producto, archivo)
-          } catch (err) {
-            aviso = `Producto creado, pero la imagen no se pudo subir: ${err instanceof Error ? err.message : 'error desconocido'}`
-          }
-        }
-        setMensaje(aviso)
-      } else if (pantalla === 'modificar' && seleccionado) {
-        await catalogoService.actualizar(seleccionado.id_producto, {
-          nombre: form.nombre.trim(),
-          descripcion: form.descripcion.trim() || null,
-          precio: Number(form.precio),
-          stock: Number(form.stock) || 0,
-        })
-        if (archivo) {
-          await catalogoService.subirImagen(seleccionado.id_producto, archivo)
-        }
-        setMensaje('Producto actualizado correctamente.')
-      }
-      await cargar()
-      setPantalla('lista')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo guardar el producto.')
-    } finally {
-      setGuardando(false)
-    }
   }
 
   async function inactivarProducto(producto: Producto) {
@@ -258,238 +146,109 @@ export default function Catalogo() {
     : pantalla === 'modificar' ? 'Modificar producto'
     : 'Detalle del producto'
 
-  const botonCarrito = (producto: Producto) => (
-    <button
-      className="primary-btn"
-      disabled={producto.stock <= 0}
-      onClick={() => agregarAlCarrito(producto)}
-    >
-      <ShoppingCart size={16} /> {producto.stock <= 0 ? 'Sin stock' : 'Agregar al carrito'}
-    </button>
-  )
-
-  const imagen = (producto: Producto, grande = false) => {
-    const url = urlImagen(producto.imagen)
-    return (
-      <div className={`product-thumb ${grande ? 'is-large' : ''}`}>
-        {url ? <img src={url} alt={producto.nombre} loading="lazy" /> : <Package size={grande ? 54 : 34} />}
-      </div>
-    )
-  }
-
   return (
     <LayoutPanel
       titulo="Catálogo"
       acciones={puedeComprar && (
-        <button className="cart-btn" onClick={() => setCarritoAbierto(true)}>
-          <ShoppingCart size={18} /> Carrito
-          {carrito.cantidadTotal > 0 && <b className="cart-badge">{carrito.cantidadTotal}</b>}
-        </button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="cart-btn" onClick={() => setComprasAbiertas(true)}>
+            <History size={18} /> Mis compras
+          </button>
+          <button className="cart-btn" onClick={() => setCarritoAbierto(true)}>
+            <ShoppingCart size={18} /> Carrito
+            {carrito.cantidadTotal > 0 && <b className="cart-badge">{carrito.cantidadTotal}</b>}
+          </button>
+        </div>
       )}
     >
-          {pantalla === 'lista' ? (
-            <>
-              <div className="page-heading">
-                <div>
-                  <span className="eyebrow">{esAdmin ? 'ADMINISTRACIÓN' : 'NUESTROS PRODUCTOS'}</span>
-                  <h1>Catálogo de productos</h1>
-                  <p>{esAdmin ? 'Administra los productos disponibles en la repostería.' : 'Explora los productos disponibles.'}</p>
-                </div>
-                {esAdmin && (
-                  <button className="primary-btn" onClick={() => abrir('agregar')}><Plus size={18} /> Agregar producto</button>
-                )}
+      {pantalla === 'lista' ? (
+        <>
+          <EncabezadoPagina
+            etiqueta={esAdmin ? 'ADMINISTRACIÓN' : 'NUESTROS PRODUCTOS'}
+            titulo="Catálogo de productos"
+            descripcion={esAdmin ? 'Administra los productos disponibles en la repostería.' : 'Explora los productos disponibles.'}
+            acciones={esAdmin && (
+              <button className="primary-btn" onClick={() => abrir('agregar')}>
+                <Plus size={18} /> Agregar producto
+              </button>
+            )}
+          />
+
+          <TarjetaTabla
+            titulo="Productos"
+            descripcion="Consulta los productos activos del catálogo."
+            busqueda={busqueda}
+            onBusqueda={setBusqueda}
+            placeholderBusqueda="Buscar producto..."
+            onActualizar={() => void cargar()}
+            pie={`Mostrando ${filtrados.length} de ${productos.length} productos`}
+          >
+            <Alerta>{error}</Alerta>
+            <Alerta tipo="exito">{mensaje}</Alerta>
+
+            {cargando ? (
+              <EstadoVacio>Cargando productos...</EstadoVacio>
+            ) : filtrados.length === 0 ? (
+              <EstadoVacio>No se encontraron productos.</EstadoVacio>
+            ) : (
+              <div className="product-grid">
+                {filtrados.map((p) => (
+                  <TarjetaProducto
+                    key={p.id_producto}
+                    producto={p}
+                    esAdmin={esAdmin}
+                    puedeComprar={puedeComprar}
+                    onVer={(producto) => abrir('detalle', producto)}
+                    onModificar={(producto) => abrir('modificar', producto)}
+                    onInactivar={(producto) => void inactivarProducto(producto)}
+                    onAgregarCarrito={(producto) => void agregarAlCarrito(producto)}
+                  />
+                ))}
               </div>
-
-              <div className="table-card">
-                <div className="table-toolbar">
-                  <div><h2>Productos</h2><p>Consulta los productos activos del catálogo.</p></div>
-                  <div className="toolbar-actions">
-                    <label className="search-box"><Search size={17} /><input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar producto..." /></label>
-                    <button className="icon-btn" title="Actualizar" onClick={() => void cargar()}><RefreshCw size={17} /></button>
-                  </div>
-                </div>
-
-                {error && <div className="alert error">{error}</div>}
-                {mensaje && <div className="alert success">{mensaje}</div>}
-
-                {cargando ? (
-                  <div className="empty-state">Cargando productos...</div>
-                ) : filtrados.length === 0 ? (
-                  <div className="empty-state">No se encontraron productos.</div>
-                ) : (
-                  <div className="product-grid">
-                    {filtrados.map((p) => (
-                      <article className="product-card" key={p.id_producto}>
-                        {imagen(p)}
-                        <div className="product-body">
-                          <h3>{p.nombre}</h3>
-                          <p>{p.descripcion || 'Sin descripción.'}</p>
-                          <div className="product-meta">
-                            <strong>{moneda(p.precio)}</strong>
-                            <span className={`stock-pill ${p.stock > 0 ? 'in-stock' : 'out-stock'}`}>
-                              {p.stock > 0 ? `${p.stock} disponibles` : 'Agotado'}
-                            </span>
-                          </div>
-                          <div className="product-actions">
-                            <button className="secondary-btn" onClick={() => abrir('detalle', p)}><Eye size={15} /> Ver detalle</button>
-                            {esAdmin && (
-                              <>
-                                <button className="icon-btn" title="Modificar" onClick={() => abrir('modificar', p)}><Pencil size={16} /></button>
-                                <button className="icon-btn" title="Inactivar" onClick={() => void inactivarProducto(p)}><Trash2 size={16} /></button>
-                              </>
-                            )}
-                            {puedeComprar && botonCarrito(p)}
-                          </div>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                )}
-                <div className="table-footer">Mostrando {filtrados.length} de {productos.length} productos</div>
+            )}
+          </TarjetaTabla>
+        </>
+      ) : (
+        <div className="form-page">
+          <button className="back-btn" onClick={() => setPantalla('lista')}>
+            <ArrowLeft size={17} /> Volver al catálogo
+          </button>
+          <div className="form-card">
+            <div className="form-title">
+              <div className="form-title-icon">
+                {pantalla === 'detalle' ? <Eye /> : pantalla === 'modificar' ? <Pencil /> : <Plus />}
               </div>
-            </>
-          ) : (
-            <div className="form-page">
-              <button className="back-btn" onClick={() => setPantalla('lista')}><ArrowLeft size={17} /> Volver al catálogo</button>
-              <div className="form-card">
-                <div className="form-title">
-                  <div className="form-title-icon">
-                    {pantalla === 'detalle' ? <Eye /> : pantalla === 'modificar' ? <Pencil /> : <Plus />}
-                  </div>
-                  <div>
-                    <h1>{titulo}</h1>
-                    <p>{pantalla === 'detalle' ? 'Información completa del producto.' : 'Completa la información solicitada.'}</p>
-                  </div>
-                  <button className="close-btn" onClick={() => setPantalla('lista')}><X size={19} /></button>
-                </div>
-
-                <AlertaValidacion
-                  error={error}
-                  errores={erroresCampos}
-                  aviso={pantalla === 'detalle' ? mensaje : undefined}
-                />
-
-                {esFormulario ? (
-                  <form onSubmit={guardar} noValidate>
-                    <div className="form-grid">
-                      <CampoValidado
-                        id="producto-nombre"
-                        etiqueta="Nombre del producto"
-                        requerido
-                        error={erroresCampos.nombre}
-                      >
-                        <input
-                          id="producto-nombre"
-                          maxLength={150}
-                          value={form.nombre}
-                          onChange={(e) => actualizarCampo('nombre', e.target.value)}
-                          placeholder="Ej. Pastel de chocolate"
-                        />
-                      </CampoValidado>
-
-                      <CampoValidado
-                        id="producto-precio"
-                        etiqueta="Precio (L.)"
-                        requerido
-                        error={erroresCampos.precio}
-                      >
-                        <input
-                          id="producto-precio"
-                          type="number"
-                          min={0.01}
-                          step="0.01"
-                          value={form.precio}
-                          onChange={(e) => actualizarCampo('precio', e.target.value)}
-                          placeholder="0.00"
-                        />
-                      </CampoValidado>
-
-                      <CampoValidado
-                        id="producto-stock"
-                        etiqueta="Stock inicial"
-                        requerido
-                        error={erroresCampos.stock}
-                      >
-                        <input
-                          id="producto-stock"
-                          type="number"
-                          min={0}
-                          step={1}
-                          value={form.stock}
-                          onChange={(e) => actualizarCampo('stock', e.target.value)}
-                        />
-                      </CampoValidado>
-
-                      <CampoValidado
-                        id="producto-imagen"
-                        etiqueta="Imagen (JPG o PNG, máx. 5 MB)"
-                      >
-                        <input
-                          id="producto-imagen"
-                          className="file-input"
-                          type="file"
-                          accept="image/jpeg,image/png"
-                          onChange={elegirArchivo}
-                        />
-                      </CampoValidado>
-
-                      <CampoValidado
-                        id="producto-descripcion"
-                        etiqueta="Descripción"
-                        className="full"
-                        error={erroresCampos.descripcion}
-                        ayuda={`${form.descripcion.length}/255 caracteres`}
-                      >
-                        <textarea
-                          id="producto-descripcion"
-                          maxLength={255}
-                          rows={3}
-                          value={form.descripcion}
-                          onChange={(e) => actualizarCampo('descripcion', e.target.value)}
-                          placeholder="Ej. Pastel de 8 porciones"
-                        />
-                      </CampoValidado>
-
-                      <div className="full image-preview">
-                        {vistaPrevia || (seleccionado && urlImagen(seleccionado.imagen)) ? (
-                          <img src={vistaPrevia ?? urlImagen(seleccionado!.imagen)!} alt="Vista previa" />
-                        ) : (
-                          <div className="product-thumb"><ImagePlus size={30} /></div>
-                        )}
-                      </div>
-                    </div>
-                    <div className="form-actions">
-                      <button type="button" className="secondary-btn" onClick={() => setPantalla('lista')}>Cancelar</button>
-                      <button className="primary-btn" type="submit" disabled={guardando}>
-                        {guardando ? 'Guardando...' : 'Guardar producto'}
-                      </button>
-                    </div>
-                  </form>
-                ) : seleccionado ? (
-                  <div className="product-detail">
-                    {imagen(seleccionado, true)}
-                    <div className="detail-list single">
-                      <div><span>Nombre</span><strong>{seleccionado.nombre}</strong></div>
-                      <div><span>Precio</span><strong>{moneda(seleccionado.precio)}</strong></div>
-                      <div><span>Disponibilidad</span><strong>{seleccionado.stock > 0 ? `${seleccionado.stock} unidades` : 'Agotado'}</strong></div>
-                      <div><span>Descripción</span><strong>{seleccionado.descripcion || 'Sin descripción.'}</strong></div>
-                      {esAdmin && <div><span>Código de producto</span><strong>#{seleccionado.id_producto}</strong></div>}
-                      <div className="form-actions">
-                        <button className="secondary-btn" onClick={() => setPantalla('lista')}>Cerrar</button>
-                        {esAdmin && (
-                          <>
-                            <button className="primary-btn" onClick={() => abrir('modificar', seleccionado)}><Pencil size={16} /> Modificar</button>
-                            <button className="delete-btn" onClick={() => void inactivarProducto(seleccionado)}><Trash2 size={16} /> Inactivar</button>
-                          </>
-                        )}
-                        {puedeComprar && botonCarrito(seleccionado)}
-                      </div>
-                    </div>
-                  </div>
-                ) : null}
+              <div>
+                <h1>{titulo}</h1>
+                <p>{pantalla === 'detalle' ? 'Información completa del producto.' : 'Completa la información solicitada.'}</p>
               </div>
+              <button className="close-btn" onClick={() => setPantalla('lista')}><X size={19} /></button>
             </div>
-          )}
+
+            {esFormulario ? (
+              <FormularioProducto
+                key={pantalla}
+                producto={pantalla === 'modificar' ? seleccionado : null}
+                onGuardado={alGuardarProducto}
+                onCancelar={() => setPantalla('lista')}
+              />
+            ) : seleccionado ? (
+              <DetalleProducto
+                producto={seleccionado}
+                esAdmin={esAdmin}
+                puedeComprar={puedeComprar}
+                error={error}
+                mensaje={mensaje}
+                onCerrar={() => setPantalla('lista')}
+                onModificar={(producto) => abrir('modificar', producto)}
+                onInactivar={(producto) => void inactivarProducto(producto)}
+                onAgregarCarrito={(producto) => void agregarAlCarrito(producto)}
+              />
+            ) : null}
+          </div>
+        </div>
+      )}
+
       {puedeComprar && (
         <PanelCarrito
           abierto={carritoAbierto}
@@ -505,6 +264,13 @@ export default function Catalogo() {
           onMenos={(i) => void carrito.quitarUno(i.detalle.id_detalle_carrito)}
           onEliminar={(i) => void carrito.eliminar(i.detalle.id_detalle_carrito)}
           onConfirmar={confirmarCompra}
+        />
+      )}
+      {puedeComprar && (
+        <PanelMisCompras
+          abierto={comprasAbiertas}
+          refresco={refrescoCompras}
+          onCerrar={() => setComprasAbiertas(false)}
         />
       )}
     </LayoutPanel>

@@ -12,6 +12,7 @@ export interface DetalleCarrito {
   id_producto: number
   cantidad: number
   precio_unitario: string // DECIMAL llega como string
+  estado: 'Activo' | 'Inactivo' // soft-delete: nunca se borra la fila
 }
 
 // Cada fila del carrito: el detalle + el producto completo (para nombre, imagen, stock)
@@ -28,7 +29,9 @@ export interface RespuestaCarrito {
   cantidadTotal?: number
 }
 
-export type MetodoPagoCodigo = 'simulado' | 'paypal'
+// Único método de pago habilitado: PayPal real (sandbox/live).
+// El resultado aprobado/rechazado lo decide la pasarela, no el usuario.
+export type MetodoPagoCodigo = 'paypal'
 
 export interface MetodoPagoDisponible {
   codigo: MetodoPagoCodigo
@@ -42,8 +45,6 @@ export interface RespuestaMetodosPago {
 
 export interface DatosConfirmarCompra {
   metodo_pago: MetodoPagoCodigo
-  /** Solo aplica al pago simulado. true = aprobado, false = rechazado. */
-  aprobado?: boolean
 }
 
 export interface PedidoConfirmado {
@@ -93,4 +94,31 @@ export interface CarritoAdmin {
 
 export interface RespuestaPedidosAdmin {
   pedidos: CarritoAdmin[]
+}
+
+/* Historial de compras del cliente: GET /api/carrito/mis-compras */
+
+export interface ItemCompraCliente {
+  id_producto: number
+  nombre: string
+  imagen: string | null
+  cantidad: number
+  precio_unitario: string
+  subtotal: string
+}
+
+export interface CompraCliente {
+  id_pedido: number
+  id_carrito: number
+  fecha: string
+  estado: 'Pendiente' | 'Pagado' | 'Cancelado'
+  total: string
+  moneda: string
+  metodo_pago: string | null
+  referencia_pago: string | null
+  items: ItemCompraCliente[]
+}
+
+export interface RespuestaMisCompras {
+  compras: CompraCliente[]
 }

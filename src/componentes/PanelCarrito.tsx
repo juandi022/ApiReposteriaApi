@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Minus, Package, Plus, ShoppingCart, Trash2, X } from 'lucide-react'
+import { CreditCard, Minus, Package, Plus, ShoppingCart, Trash2, X } from 'lucide-react'
 import type {
   DatosConfirmarCompra,
   ItemCarrito,
-  MetodoPagoCodigo,
   MetodoPagoDisponible,
 } from '../interfaces/Carrito'
 import { moneda, urlImagen } from '../Services/catalogoService'
@@ -29,15 +28,7 @@ export default function PanelCarrito({
   abierto, items, metodos, cantidadTotal, total, cargando, ocupado, error,
   onCerrar, onMas, onMenos, onEliminar, onConfirmar,
 }: Props) {
-  const [metodo, setMetodo] = useState<MetodoPagoCodigo>('paypal')
   const [aviso, setAviso] = useState('')
-
-  // Si el método elegido deja de estar disponible, se vuelve a PayPal.
-  useEffect(() => {
-    if (!metodos.some((m) => m.codigo === metodo)) {
-      setMetodo(metodos[0]?.codigo ?? 'paypal')
-    }
-  }, [metodos, metodo])
 
   // Al agregar productos nuevos se limpia el mensaje de la compra anterior.
   useEffect(() => {
@@ -46,14 +37,13 @@ export default function PanelCarrito({
 
   if (!abierto) return null
 
-  const metodoActual = metodos.find((m) => m.codigo === metodo)
+  // Único método de pago: PayPal real (su descripción viene del backend).
+  const paypal = metodos.find((m) => m.codigo === 'paypal')
 
   const confirmar = async () => {
     setAviso('')
     try {
-      const respuesta = await onConfirmar({
-        metodo_pago: metodo,
-      })
+      const respuesta = await onConfirmar({ metodo_pago: 'paypal' })
       if (respuesta) setAviso(respuesta)
     } catch {
       // El mensaje de error se muestra con la prop `error`.
@@ -107,7 +97,7 @@ export default function PanelCarrito({
                   </div>
                   <div className="cart-side">
                     <strong>{moneda(Number(detalle.precio_unitario) * detalle.cantidad)}</strong>
-                    <button className="icon-btn" disabled={ocupado} title="Eliminar del carrito" onClick={() => onEliminar(item)}><Trash2 size={15} /></button>
+                    <button className="icon-btn" disabled={ocupado} title="Quitar del carrito (queda inactivo)" onClick={() => onEliminar(item)}><Trash2 size={15} /></button>
                   </div>
                 </div>
               )
@@ -120,20 +110,13 @@ export default function PanelCarrito({
 
           {items.length > 0 && (
             <div className="cart-pay">
-              <label className="pay-select">
-                <span>Método de pago</span>
-                <select
-                  value={metodo}
-                  disabled={ocupado}
-                  onChange={(e) => setMetodo(e.target.value as MetodoPagoCodigo)}
-                >
-                  {metodos.map((m) => (
-                    <option key={m.codigo} value={m.codigo}>{m.nombre}</option>
-                  ))}
-                </select>
-              </label>
-
-              {metodoActual && <small>{metodoActual.descripcion}</small>}
+              <div className="pay-method">
+                <span className="pay-method-icon"><CreditCard size={18} /></span>
+                <div>
+                  <b>{paypal?.nombre ?? 'PayPal'}</b>
+                  <small>{paypal?.descripcion ?? 'Pago seguro procesado por PayPal (cobro en USD).'}</small>
+                </div>
+              </div>
             </div>
           )}
 

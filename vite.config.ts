@@ -5,6 +5,9 @@ import tailwindcss from '@tailwindcss/vite';
 
 // https://vite.dev/config/
 export default defineConfig({
+  // En GitHub Pages el sitio vive bajo /<nombre-repo>/; el workflow de
+  // despliegue define VITE_BASE_PATH. En desarrollo queda en '/'.
+  base: process.env.VITE_BASE_PATH || '/',
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {

@@ -3,7 +3,7 @@ import { Op, type Transaction } from "sequelize";
 
 import db from "../../Configs/db.js";
 import Carrito from "../../Model/Carrito.js";
-import DetalleCarrito from "../../Model/DetalleCarrito.js";
+import DetalleCarrito, { EstadoDetalleCarrito } from "../../Model/DetalleCarrito.js";
 import Pago, { EstadoPago } from "../../Model/Pago.js";
 import Pedido, { EstadoPedido } from "../../Model/Pedido.js";
 import Producto from "../../Model/Producto.js";
@@ -13,7 +13,6 @@ import {
     crearOrdenPaypal,
     metodosPagoDisponibles,
     paypalConfigurada,
-    procesarPagoSimulado,
     type MetodoPago,
 } from "../../Services/pasarelaPago.js";
 import { ErrorNegocio, responderError } from "../../Utils/errores.js";
@@ -62,7 +61,10 @@ const cargarDetalles = async (id_carrito: number): Promise<{
     cantidadTotal: number;
 }> => {
     const detalles = await DetalleCarrito.findAll({
-        where: { id_carrito },
+        where: {
+            id_carrito,
+            estado: EstadoDetalleCarrito.ACTIVO,
+        },
         order: [["id_detalle_carrito", "ASC"]],
     });
 
@@ -196,7 +198,11 @@ export const agregarAlCarrito = async (req: Request, res: Response) => {
             }
 
             const existente = await DetalleCarrito.findOne({
-                where: { id_carrito: carrito.id_carrito, id_producto },
+                where: {
+                    id_carrito: carrito.id_carrito,
+                    id_producto,
+                    estado: EstadoDetalleCarrito.ACTIVO,
+                },
                 transaction,
                 lock: transaction.LOCK.UPDATE,
             });
@@ -224,12 +230,38 @@ export const agregarAlCarrito = async (req: Request, res: Response) => {
                 };
             }
 
+            // Si la fila existe inactiva (borrado lógico) se reactiva en lugar
+            // de crear un duplicado o borrar historial.
+            const inactiva = await DetalleCarrito.findOne({
+                where: {
+                    id_carrito: carrito.id_carrito,
+                    id_producto,
+                    estado: EstadoDetalleCarrito.INACTIVO,
+                },
+                transaction,
+                lock: transaction.LOCK.UPDATE,
+            });
+
+            if (inactiva) {
+                inactiva.cantidad = cantidad;
+                inactiva.precio_unitario = String(producto.precio);
+                inactiva.estado = EstadoDetalleCarrito.ACTIVO;
+                await inactiva.save({ transaction });
+
+                return {
+                    creado: false,
+                    mensaje: "Producto agregado al carrito.",
+                    detalle: inactiva,
+                };
+            }
+
             const detalle = await DetalleCarrito.create(
                 {
                     id_carrito: carrito.id_carrito,
                     id_producto,
                     cantidad,
                     precio_unitario: producto.precio,
+                    estado: EstadoDetalleCarrito.ACTIVO,
                 },
                 { transaction }
             );
@@ -273,6 +305,7 @@ export const quitarDelCarrito = async (req: Request, res: Response) => {
                 where: {
                     id_detalle_carrito,
                     id_carrito: carrito.id_carrito,
+                    estado: EstadoDetalleCarrito.ACTIVO,
                 },
                 transaction,
                 lock: transaction.LOCK.UPDATE,
@@ -289,7 +322,9 @@ export const quitarDelCarrito = async (req: Request, res: Response) => {
                 return { mensaje: "Cantidad reducida.", detalle };
             }
 
-            await detalle.destroy({ transaction });
+            // Soft-delete estándar: la fila pasa a Inactivo, nunca se borra.
+            detalle.estado = EstadoDetalleCarrito.INACTIVO;
+            await detalle.save({ transaction });
 
             return { mensaje: "Producto eliminado del carrito.", detalle: null };
         });
@@ -322,6 +357,7 @@ export const eliminarDelCarrito = async (req: Request, res: Response) => {
                 where: {
                     id_detalle_carrito,
                     id_carrito: carrito.id_carrito,
+                    estado: EstadoDetalleCarrito.ACTIVO,
                 },
                 transaction,
                 lock: transaction.LOCK.UPDATE,
@@ -331,7 +367,9 @@ export const eliminarDelCarrito = async (req: Request, res: Response) => {
                 throw new ErrorNegocio(404, "Producto no encontrado en tu carrito.");
             }
 
-            await detalle.destroy({ transaction });
+            // Soft-delete estándar: pasa a Inactivo en vez de destruir la fila.
+            detalle.estado = EstadoDetalleCarrito.INACTIVO;
+            await detalle.save({ transaction });
         });
 
         res.json({ mensaje: "Producto eliminado del carrito." });
@@ -343,117 +381,6 @@ export const eliminarDelCarrito = async (req: Request, res: Response) => {
 /* -------------------------------------------------------------------------- */
 /* Confirmación de compra                                                     */
 /* -------------------------------------------------------------------------- */
-
-interface ResultadoConfirmacion {
-    aprobado: boolean;
-    pedido: Pedido;
-}
-
-const confirmarPagoSimulado = async (
-    id_carrito: number,
-    usercod: number,
-    aprobado: boolean
-): Promise<ResultadoConfirmacion> =>
-    db.transaction(async (transaction) => {
-        const carrito = await Carrito.findOne({
-            where: { id_carrito, usercod, estado: "Activo" },
-            transaction,
-            lock: transaction.LOCK.UPDATE,
-        });
-
-        if (!carrito) {
-            throw new ErrorNegocio(409, "El carrito cambió o ya fue confirmado. Vuelve a intentarlo.");
-        }
-
-        await cancelarPedidosPaypalPendientes(carrito.id_carrito, transaction);
-
-        const detalles = await DetalleCarrito.findAll({
-            where: { id_carrito: carrito.id_carrito },
-            transaction,
-        });
-
-        if (detalles.length === 0) {
-            throw new ErrorNegocio(400, "El carrito está vacío.");
-        }
-
-        const idsProductos = [...new Set(detalles.map((detalle) => detalle.id_producto))];
-        const productos = await Producto.findAll({
-            where: { id_producto: { [Op.in]: idsProductos } },
-            transaction,
-            lock: transaction.LOCK.UPDATE,
-        });
-        const mapaProductos = new Map(productos.map((producto) => [producto.id_producto, producto]));
-
-        let total = 0;
-        for (const detalle of detalles) {
-            const producto = mapaProductos.get(detalle.id_producto);
-
-            if (!producto || !producto.estado) {
-                throw new ErrorNegocio(400, "Uno de los productos ya no está disponible.");
-            }
-
-            if (detalle.cantidad > producto.stock) {
-                throw new ErrorNegocio(
-                    400,
-                    `No hay suficiente stock de "${producto.nombre}". ` +
-                    `Disponible: ${producto.stock}. Solicitado: ${detalle.cantidad}.`
-                );
-            }
-
-            total += Number(producto.precio) * detalle.cantidad;
-        }
-
-        const pago = await procesarPagoSimulado({
-            monto: total,
-            moneda: "HNL",
-            referencia: `CARRITO-${carrito.id_carrito}`,
-            aprobado,
-        });
-
-        const pedido = await Pedido.create(
-            {
-                id_carrito: carrito.id_carrito,
-                usercod,
-                total: total.toFixed(2),
-                moneda: "HNL",
-                estado: pago.aprobado ? EstadoPedido.PAGADO : EstadoPedido.CANCELADO,
-                metodo_pago: "simulado",
-                referencia_pago: pago.referenciaExterna,
-                stock_descontado: pago.aprobado,
-            },
-            { transaction }
-        );
-
-        await Pago.create(
-            {
-                id_pedido: pedido.id_pedido,
-                proveedor: pago.proveedor,
-                referencia_externa: pago.referenciaExterna,
-                estado: pago.aprobado ? EstadoPago.APROBADO : EstadoPago.RECHAZADO,
-                monto: total.toFixed(2),
-                moneda: "HNL",
-                monto_hnl: total.toFixed(2),
-                payload: pago.payload,
-            },
-            { transaction }
-        );
-
-        // Pago rechazado: no se toca el stock y el carrito sigue activo.
-        if (!pago.aprobado) {
-            return { aprobado: false, pedido };
-        }
-
-        for (const detalle of detalles) {
-            const producto = mapaProductos.get(detalle.id_producto)!;
-            producto.stock -= detalle.cantidad;
-            await producto.save({ transaction });
-        }
-
-        carrito.estado = "Finalizado";
-        await carrito.save({ transaction });
-
-        return { aprobado: true, pedido };
-    });
 
 export const confirmarCompra = async (req: Request, res: Response) => {
     try {
@@ -528,32 +455,10 @@ export const confirmarCompra = async (req: Request, res: Response) => {
             });
         }
 
-        if (metodo !== "simulado") {
-            throw new ErrorNegocio(400, "Método de pago no soportado.");
-        }
-
-        const aprobado = req.body?.aprobado !== false;
-        const resultado = await confirmarPagoSimulado(carrito.id_carrito, usercod, aprobado);
-
-        if (!resultado.aprobado) {
-            return res.status(402).json({
-                mensaje: "El pago fue rechazado. Tu carrito sigue activo.",
-                pedido: {
-                    id_pedido: resultado.pedido.id_pedido,
-                    total: resultado.pedido.total,
-                    estado: resultado.pedido.estado,
-                },
-            });
-        }
-
-        return res.status(201).json({
-            mensaje: `Pedido #${resultado.pedido.id_pedido} confirmado. El stock fue actualizado.`,
-            pedido: {
-                id_pedido: resultado.pedido.id_pedido,
-                total: resultado.pedido.total,
-                estado: resultado.pedido.estado,
-            },
-        });
+        throw new ErrorNegocio(
+            400,
+            "Método de pago no habilitado. La única forma de pago es PayPal."
+        );
     } catch (error) {
         responderError(res, error, "Error al confirmar la compra");
     }
@@ -606,7 +511,10 @@ const finalizarPedidoPaypal = async (
         }
 
         const detalles = await DetalleCarrito.findAll({
-            where: { id_carrito: carrito.id_carrito },
+            where: {
+                id_carrito: carrito.id_carrito,
+                estado: EstadoDetalleCarrito.ACTIVO,
+            },
             transaction,
         });
 
@@ -829,6 +737,82 @@ export const canceladoPaypal = async (req: Request, res: Response) => {
 };
 
 /* -------------------------------------------------------------------------- */
+/* Historial de compras del cliente                                           */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * GET /api/carrito/mis-compras
+ * Pedidos del usuario autenticado tal como quedaron registrados en la base.
+ * Permite ver lo comprado aunque se recargue la página (persistencia).
+ */
+export const misCompras = async (req: Request, res: Response) => {
+    try {
+        const usercod = usuarioAutenticado(req);
+
+        const pedidos = await Pedido.findAll({
+            where: { usercod },
+            order: [["fecha", "DESC"], ["id_pedido", "DESC"]],
+        });
+
+        if (pedidos.length === 0) {
+            return res.json({ compras: [] });
+        }
+
+        const idsCarritos = [...new Set(pedidos.map((pedido) => pedido.id_carrito))];
+        const [detalles, productos] = await Promise.all([
+            DetalleCarrito.findAll({
+                where: {
+                    id_carrito: { [Op.in]: idsCarritos },
+                    estado: EstadoDetalleCarrito.ACTIVO,
+                },
+            }),
+            Producto.findAll(),
+        ]);
+
+        const mapaProductos = new Map(productos.map((producto) => [producto.id_producto, producto]));
+        const detallesPorCarrito = new Map<number, DetalleCarrito[]>();
+        for (const detalle of detalles) {
+            const lista = detallesPorCarrito.get(detalle.id_carrito) ?? [];
+            lista.push(detalle);
+            detallesPorCarrito.set(detalle.id_carrito, lista);
+        }
+
+        const compras = pedidos.map((pedido) => {
+            const items = (detallesPorCarrito.get(pedido.id_carrito) ?? [])
+                .map((detalle) => {
+                    const producto = mapaProductos.get(detalle.id_producto);
+                    if (!producto) return null;
+                    return {
+                        id_producto: producto.id_producto,
+                        nombre: producto.nombre,
+                        imagen: producto.imagen,
+                        cantidad: detalle.cantidad,
+                        precio_unitario: detalle.precio_unitario,
+                        subtotal: (Number(detalle.precio_unitario) * detalle.cantidad).toFixed(2),
+                    };
+                })
+                .filter((item): item is NonNullable<typeof item> => item !== null);
+
+            return {
+                id_pedido: pedido.id_pedido,
+                id_carrito: pedido.id_carrito,
+                fecha: pedido.fecha,
+                estado: pedido.estado,
+                total: pedido.total,
+                moneda: pedido.moneda,
+                metodo_pago: pedido.metodo_pago,
+                referencia_pago: pedido.referencia_pago,
+                items,
+            };
+        });
+
+        res.json({ compras });
+    } catch (error) {
+        responderError(res, error, "Error al obtener el historial de compras");
+    }
+};
+
+/* -------------------------------------------------------------------------- */
 /* Administración de carritos/pedidos                                        */
 /* -------------------------------------------------------------------------- */
 
@@ -842,7 +826,12 @@ export const listarCarritos = async (_req: Request, res: Response) => {
 
         const idsCarritos = carritos.map((carrito) => carrito.id_carrito);
         const [detalles, pedidos, pagos, productos, usuarios] = await Promise.all([
-            DetalleCarrito.findAll({ where: { id_carrito: { [Op.in]: idsCarritos } } }),
+            DetalleCarrito.findAll({
+                where: {
+                    id_carrito: { [Op.in]: idsCarritos },
+                    estado: EstadoDetalleCarrito.ACTIVO,
+                },
+            }),
             Pedido.findAll({
                 where: { id_carrito: { [Op.in]: idsCarritos } },
                 order: [["id_pedido", "ASC"]],
@@ -943,7 +932,10 @@ export const eliminarPedido = async (req: Request, res: Response) => {
                 lock: transaction.LOCK.UPDATE,
             });
             const detalles = await DetalleCarrito.findAll({
-                where: { id_carrito },
+                where: {
+                    id_carrito,
+                    estado: EstadoDetalleCarrito.ACTIVO,
+                },
                 transaction,
             });
 

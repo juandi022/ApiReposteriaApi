@@ -1,31 +1,20 @@
 /**
  * Pasarela de pago del carrito.
  *
- * - `simulado`: no requiere credenciales y permite probar el flujo completo
- *   (aprobado/rechazado) en desarrollo y en la exposición.
- * - `paypal`: usa la API REST de PayPal (Orders v2). Se habilita solo cuando
- *   existen PAYPAL_CLIENT_ID y PAYPAL_CLIENT_SECRET en el entorno.
+ * El único método habilitado es `paypal` (API REST Orders v2 en sandbox o
+ * live según PAYPAL_MODE). No existe pago "simulado": el resultado
+ * (aprobado/rechazado) lo decide siempre la pasarela real, nunca el usuario.
  *
  * PayPal no opera con lempiras (HNL), por lo que el monto se convierte a USD
  * con PAYPAL_TIPO_CAMBIO_HNL_USD antes de enviarlo.
  */
 
-export type MetodoPago = "simulado" | "paypal";
+export type MetodoPago = "paypal";
 
 export interface MetodoPagoDisponible {
     codigo: MetodoPago;
     nombre: string;
     descripcion: string;
-}
-
-export interface ResultadoPagoSimulado {
-    aprobado: boolean;
-    proveedor: string;
-    referenciaExterna: string;
-    estado: "Aprobado" | "Rechazado";
-    monto: number;
-    moneda: string;
-    payload: string;
 }
 
 export interface OrdenPaypal {
@@ -76,31 +65,6 @@ export const metodosPagoDisponibles = (): MetodoPagoDisponible[] => {
     ];
 
     return metodos;
-};
-
-/** Procesa un pago simulado. `aprobado` decide el resultado. */
-export const procesarPagoSimulado = async (datos: {
-    monto: number;
-    moneda: string;
-    referencia: string;
-    aprobado: boolean;
-}): Promise<ResultadoPagoSimulado> => {
-    const aprobado = datos.aprobado;
-    const referenciaExterna = `SIM-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
-
-    return {
-        aprobado,
-        proveedor: "simulado",
-        referenciaExterna,
-        estado: aprobado ? "Aprobado" : "Rechazado",
-        monto: datos.monto,
-        moneda: datos.moneda,
-        payload: JSON.stringify({
-            referencia: datos.referencia,
-            aprobado,
-            fecha: new Date().toISOString(),
-        }),
-    };
 };
 
 const obtenerTokenPaypal = async (): Promise<string> => {

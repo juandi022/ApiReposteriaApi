@@ -2,13 +2,14 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/authContext'
 import { useEnvio } from '../auth/useEnvio'
-import { validarCampo, validarFormulario, type ReglaCampo } from '../auth/validaciones'
+import type { ReglaCampo } from '../auth/validaciones'
+import { useFormularioValidado } from '../hooks/useFormularioValidado'
 import CampoPassword from '../componentes/CampoPassword'
 import Encabezado from '../componentes/Encabezado'
 import { AlertaValidacion, CampoValidado } from '../componentes/Validacion'
 import type { EstadoRuta } from '../tipos'
 
-interface FormularioLogin {
+type FormularioLogin = {
   identificador: string
   userpswd: string
 }
@@ -31,8 +32,12 @@ export default function Login() {
   const { login } = useAuth()
   const navegar = useNavigate()
   const ubicacion = useLocation()
-  const [formulario, setFormulario] = useState<FormularioLogin>({ identificador: '', userpswd: '' })
-  const [erroresCampos, setErroresCampos] = useState<Record<string, string>>({})
+  const {
+    datos: formulario,
+    errores: erroresCampos,
+    cambiarCampo,
+    validar,
+  } = useFormularioValidado<FormularioLogin>({ identificador: '', userpswd: '' }, () => REGLAS_LOGIN)
   const { error, cargando, enviar, setError } = useEnvio()
 
   const estado = ubicacion.state as EstadoRuta | null
@@ -48,25 +53,13 @@ export default function Login() {
   }, [])
 
   const cambiar = (campo: keyof FormularioLogin) => (evento: ChangeEvent<HTMLInputElement>) => {
-    const valor = evento.target.value
     setError('')
-    setFormulario((actual) => ({ ...actual, [campo]: valor }))
-    if (erroresCampos[campo]) {
-      const msg = validarCampo(valor, REGLAS_LOGIN[campo])
-      setErroresCampos((actual) => {
-        const copia = { ...actual }
-        if (msg) copia[campo] = msg
-        else delete copia[campo]
-        return copia
-      })
-    }
+    cambiarCampo(campo, evento.target.value)
   }
 
   const hacerLogin = (evento: FormEvent<HTMLFormElement>) =>
     enviar(evento, async () => {
-      const validacion = validarFormulario(formulario, REGLAS_LOGIN)
-      setErroresCampos(validacion)
-      if (Object.keys(validacion).length > 0) {
+      if (!validar()) {
         return
       }
       await login(formulario.identificador.trim(), formulario.userpswd)

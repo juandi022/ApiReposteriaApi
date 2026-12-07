@@ -11,6 +11,7 @@ import {
     eliminarPedido,
     listarCarritos,
     metodosPago,
+    misCompras,
     quitarDelCarrito,
     retornoPaypal,
     verCarrito,
@@ -136,11 +137,12 @@ router.post("/", validarAutenticacion, agregarAlCarrito);
  * @swagger
  * /api/carrito/confirmar:
  *   post:
- *     summary: Confirmar la compra del carrito activo
+ *     summary: Confirmar la compra del carrito activo con PayPal
  *     description: >
- *       Calcula el total en el servidor, valida el stock y procesa el pago.
- *       Con metodo_pago "simulado" se envía aprobado=true/false. Con "paypal"
- *       se devuelve la URL de aprobación de PayPal.
+ *       Calcula el total en el servidor, valida el stock y crea la orden de
+ *       PayPal. Devuelve la URL de aprobación; el resultado (aprobado o
+ *       rechazado) lo decide siempre la pasarela real. Es el único método de
+ *       pago habilitado.
  *     tags: [Carrito]
  *     security:
  *       - bearerAuth: []
@@ -152,21 +154,34 @@ router.post("/", validarAutenticacion, agregarAlCarrito);
  *             properties:
  *               metodo_pago:
  *                 type: string
- *                 enum: [simulado, paypal]
- *                 default: simulado
- *               aprobado:
- *                 type: boolean
- *                 default: true
- *                 description: Solo aplica al pago simulado.
+ *                 enum: [paypal]
+ *                 default: paypal
  *     responses:
  *       201:
- *         description: Pedido confirmado o URL de aprobación de PayPal
+ *         description: Orden de PayPal creada con su URL de aprobación
  *       400:
  *         description: Carrito vacío, stock insuficiente o método inválido
- *       402:
- *         description: Pago rechazado (el carrito sigue activo)
  */
 router.post("/confirmar", validarAutenticacion, confirmarCompra);
+
+/**
+ * @swagger
+ * /api/carrito/mis-compras:
+ *   get:
+ *     summary: Historial de compras del usuario autenticado
+ *     description: >
+ *       Devuelve los pedidos registrados en la base para el usuario del token.
+ *       Los datos persisten entre recargas porque se leen del servidor.
+ *     tags: [Carrito]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Lista de compras con estado, fecha y productos
+ *       401:
+ *         description: Token no proporcionado o inválido
+ */
+router.get("/mis-compras", validarAutenticacion, misCompras);
 
 /**
  * @swagger
@@ -238,7 +253,7 @@ router.post("/paypal/capturar", validarAutenticacion, capturarPagoPaypal);
  *           type: integer
  *     responses:
  *       200:
- *         description: Cantidad reducida o producto eliminado
+ *         description: Cantidad reducida o producto pasado a inactivo
  *       404:
  *         description: Detalle no encontrado en el carrito del usuario
  */
@@ -289,7 +304,8 @@ router.delete("/pedido/:id", ...autorizarFuncion(FUNCIONES.CARRITO_PEDIDO_ELIMIN
  * @swagger
  * /api/carrito/{id}:
  *   delete:
- *     summary: Eliminar un producto del carrito del usuario autenticado
+ *     summary: Quitar un producto del carrito (borrado lógico)
+ *     description: La fila no se elimina de la base; pasa a estado Inactivo.
  *     tags: [Carrito]
  *     security:
  *       - bearerAuth: []

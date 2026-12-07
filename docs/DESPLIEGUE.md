@@ -1,0 +1,194 @@
+# Despliegue sin tarjeta: Render + TiDB + GitHub Pages
+
+> **Esta es la guía oficial del despliegue** (versionada junto al código).
+> Vista general del proyecto y comandos de desarrollo: [`README.md`](../README.md).
+>
+> Repo: `juandi022/ApiReposteriaApi`. Ninguno de estos servicios pide tarjeta de
+> crédito/débito (verificado dic-2026).
+>
+> ```
+> GitHub Pages ──VITE_API_URL──► Render (Express) ──TLS──► TiDB Cloud (MySQL en la nube)
+>  (dist/)                       api-reposteria.onrender.com   gateway-*.tidbcloud.com:443
+> ```
+
+## Estado del código (ya en el repo)
+
+| Archivo | Cambio |
+|---|---|
+| `src/Configs/db.ts` | Soporte TLS con `DB_SSL=true` y opcional `DB_CA=<ruta certificado>` (para TiDB). Local sin cambios. |
+| `src/app.ts` | `GET /api/health` (200 si la BD responde, 503 si no). Además: `trust proxy` (IP real del cliente), CORS limitado a `FRONTEND_URL`, cuerpo JSON de 1 MB, 404 y errores **siempre en JSON sin traza de pila**. |
+| `src/server.ts` | Si la BD falla o tarda más de `LIMITE_ARRANQUE_MS` (60 s), el proceso **sale con código 1** (Render marca el deploy como fallido en vez de quedarse colgado) y apaga bien con SIGTERM. |
+| `src/main.tsx` | `BrowserRouter` con `basename={import.meta.env.BASE_URL}` (rutas correctas bajo /repo/ en Pages). |
+| `src/api.ts` | `URL_BACKEND` + `urlApi()` normalizan `VITE_API_URL` (quita barras finales). Aviso si falta la variable y si la API contesta HTML con 200. |
+| `vite.config.ts` | `base` configurable con `VITE_BASE_PATH` (build para Pages probado ✔). |
+| `package.json` | `postbuild` copia `dist/index.html → dist/404.html` (fallback SPA en Pages). `tsx` pasó a `dependencies`, y existen `npm start` (Render) y `npm run dev:api` (local). |
+| `tsconfig.server.json` + `npm run typecheck` | **Nuevo.** El backend nunca se tipaba (tsx solo transpila); ahora se puede chequear antes de desplegar. |
+| `.github/workflows/deploy-pages.yml` | Compila y publica `dist/` a Pages en cada push a `main`. Valida `VITE_API_URL`/`VITE_BASE_PATH` (con valores por defecto) y comprueba `dist/404.html` y la URL embebida. |
+| `render.yaml` | Blueprint del web service: `npm start`, `healthCheckPath: /api/health`, y variables nuevas `PUBLIC_URL`, `RUTA_IMAGENES`. |
+
+`npm run typecheck`, `npm run build` (con y sin `VITE_BASE_PATH`) y `npm run lint` pasan ✔
+(verificado el 7-dic-2026 sobre `feat/frontend/componentes`, incluidas las pantallas de roles/funciones/asignaciones).
+
+Prueba de forma desplegada: `dist/` servido estático en `http://localhost:8080` contra la API en otro
+origen (`:4101`) → login, `/inicio`, `/catalogo`, imágenes de `/img`, `/usuarios`, `/pedidos`,
+`/modulos`, `/modulos/{compras,proveedores,roles,funciones,asignaciones}`: 0 errores de consola.
+
+---
+
+## Inventario de variables (lo que vas a ir pegando)
+
+**En Render** (el Blueprint pide una por una las que dicen `sync: false`):
+
+| Variable | Obligatoria | Qué pasa si falta |
+|---|---|---|
+| `DB_HOST`, `DB_USER`, `DB_PASSWORD` | Sí | El arranque falla y el deploy queda en rojo (`Error al conectar con la base de datos`) |
+| `DB_PORT` = `443`, `DB_SSL` = `true`, `DB_NAME` = `reposteria` | Sí | `443`/TLS mal → TiDB rechaza la conexión |
+| `DB_CA` | No | Solo si el certificado de TiDB no valida con las CA públicas |
+| `CLAVE_TOKEN` | Sí | **El servicio no arranca** (exige ≥5 caracteres). Token largo y aleatorio |
+| `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Sí | Sembrar con `admin` / `Admin1234.` y dejar un aviso en el log: cuenta conocible públicamente |
+| `FRONTEND_URL` | Sí | CORS abierto a todo origen + el retorno de PayPal va a `localhost` |
+| `PUBLIC_URL` | Sí | Swagger y los retornos de PayPal quedan en `localhost` |
+| `USUARIO_CORREO`, `CONTRASENA_CORREO` (app password de Gmail), `PROVIDER_CORREO=gmail` | Para recuperación de clave | "¿Olvidaste tu contraseña?" falla; el log dice exactamente qué falta |
+| `PAYPAL_MODE`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` | Para pagar | El checkout reporta PayPal no configurado |
+| `PAYPAL_RETURN_URL`, `PAYPAL_CANCEL_URL` | No | Se derivan solas de `PUBLIC_URL` |
+| `EXPIRACION_SESION_MINUTOS` (120), `MAX_INTENTOS_LOGIN` (5), `MINUTOS_BLOQUEO_LOGIN` (15), `EXPIRACION_PIN_MINUTOS` (15) | No | Caen a defaults (30 / 3 / 1 / 10 min) |
+| `RUTA_IMAGENES` | No | `./public/img`, que en el plan gratis es efímero |
+| `LIMITE_ARRANQUE_MS`, `LIMITE_CUERPO_JSON` | No | 60000 ms y 1 MB |
+| `PORT` | No la pongas | La inyecta Render |
+| `NODE_ENV` | **No la pongas** | Si la fijas, `npm ci` omite devDependencies y el build no tiene `vite`/`tsc` |
+
+**En GitHub Actions** (Settings → Secrets and variables → Actions → *Variables*). El workflow ya trae estos valores como default, así que el sitio funciona incluso si no los creás:
+
+| Variable | Valor |
+|---|---|
+| `VITE_API_URL` | `https://api-reposteria.onrender.com` |
+| `VITE_BASE_PATH` | `/ApiReposteriaApi/` (debe coincidir con el nombre del repo) |
+
+> `FRONTEND_URL` acepta lista separada por comas, p. ej.
+> `https://juandi022.github.io, http://localhost:5173` para tener Pages y el dev local a la vez.
+
+## FASE 1 — TiDB Cloud (la base de datos en la nube)
+
+1. Entra a <https://tidbcloud.com> → **Sign up with GitHub** (misma cuenta `juandi022`). Sin tarjeta.
+2. Crea instancia: **Create Cluster → Starter (MySQL-compatible)** → región `us-east-1` o la más cercana → nombre `reposteria-cloud`.
+3. Te dará credenciales: host (tipo `gateway-xxx.aws.us-east-1.prod.sql.tidb.mx.gcp.tidbcloud.com`), **puerto 443**, usuario (formato `nombre.tiid`) y contraseña. Guárdalas.
+4. En el **SQL Editor** de TiDB, crea la base:
+   ```sql
+   CREATE DATABASE IF NOT EXISTS reposteria CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   ```
+5. (Solo si da error de certificado al conectar) Download → **CA certificate bundle** y ponlo en `./certs/tidb-ca.pem`, entonces `DB_CA=./certs/tidb-ca.pem`.
+
+### Prueba local contra la nube (antes de desplegar)
+Temporalmente en tu `.env`:
+```env
+DB_HOST=gateway-xxx.aws.us-east-1.prod.sql.tidb.mx.gcp.tidbcloud.com
+DB_PORT=443
+DB_USER=tu_usuario.tiid
+DB_PASSWORD=***
+DB_NAME=reposteria
+DB_SSL=true
+```
+Y corre: `npm run dev:api` (equivalente a `tsx src/server.ts`). Debe imprimir *"Conexion a la base de datos establecida"*, crear tablas (sync) y sembrar admin/roles. Después: `npm run seed:catalogo` y el login de prueba. **Si esto funciona, el 90% del riesgo del despliegue ya murió.** (Ojo: `aplicarMigraciones()` hace `ALTER TABLE` — TiDB lo soporta, pero cualquier error aquí se vería en este paso.)
+
+Si la base está mal configurada, el proceso ahora **se sale con error** en vez de quedarse vivo sin escuchar el puerto: es el mismo comportamiento que vas a ver en los logs de Render.
+
+> Cuando termines, regresa tu `.env` a valores locales para seguir programando.
+
+## FASE 2 — Render (la API Express)
+
+1. <https://render.com> → **Sign up with GitHub**. Sin tarjeta.
+2. **New+ → Blueprint** → selecciona `juandi022/ApiReposteriaApi`. Render lee `render.yaml` y te pedirá una por una las variables con `sync: false` (pega los valores: credenciales de TiDB, `CLAVE_TOKEN`, admin, Gmail, PayPal).
+   - ⚠️ Render no sabe de ramas: `render.yaml` apunta a **`main`**. Commitea y mérgela a `main` (por PR o `git checkout main && git merge …`) **antes** de correr el Blueprint.
+   - Pega también `PUBLIC_URL` y `FRONTEND_URL`: sin ellas el retorno de PayPal y el CORS quedan mal. `FRONTEND_URL` acepta lista separada por comas.
+3. Si prefieres hacerlo a mano (sin blueprint): **New → Web Service**, Node, build `npm ci`, start `npm start`, health check `/api/health`, y las mismas variables.
+4. URL resultante: `https://api-reposteria.onrender.com` (el nombre lo eliges; puede cambiar si hay colisión).
+5. Verifica: `https://api-reposteria.onrender.com/api/health` → `{"ok":true,"db":"up"}`. El primer arranque corre sync+seed solos.
+6. Si el free tier no te deja region `ohio`, usa la que aparezca gratis.
+7. `NODE_ENV` **no la definas**: Render la pone sola en tiempo de ejecución. Si la fijas tú en el blueprint, `npm ci` omite devDependencies y el build se queda sin `vite`/`tsc`.
+
+## FASE 3 — GitHub Pages (el frontend)
+
+1. Repo → **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+2. Repo → **Settings → Secrets and variables → Actions → Variables**, crea:
+   - `VITE_API_URL` = `https://api-reposteria.onrender.com`
+   - `VITE_BASE_PATH` = `/ApiReposteriaApi/`
+   
+   El workflow ya tiene estos dos valores como *default*, así que el sitio funciona aunque olvides crear las variables; ponlas igual para poder cambiar la URL de la API sin tocar el código.
+3. El workflow `deploy-pages.yml` corre solo en cada push a `main`. Antes de compilar valida las dos variables (URL http(s), base path con barras, y avisa si el base path no coincide con el nombre del repo) y después del build comprueba que `dist/404.html` exista y que la URL de la API esté embebida en el bundle. También puedes lanzarlo manual: Actions → *Desplegar frontend a GitHub Pages* → Run workflow.
+4. Sitio: **`https://juandi022.github.io/ApiReposteriaApi/`**.
+
+## FASE 4 — PayPal sandbox
+
+En [developer.paypal.com](https://developer.paypal.com) → tu app → creds Live/Sandbox → en Render pon `PAYPAL_*` y sobre todo:
+- `PAYPAL_RETURN_URL=https://api-reposteria.onrender.com/api/carrito/paypal/retorno`
+- `PAYPAL_CANCEL_URL=https://api-reposteria.onrender.com/api/carrito/paypal/cancelado`
+- `FRONTEND_URL=https://juandi022.github.io/ApiReposteriaApi`
+- `PUBLIC_URL=https://api-reposteria.onrender.com` (se usa si no defines las `PAYPAL_*_URL`; también arregla el "Try it out" de Swagger)
+
+Con `PUBLIC_URL` definida alcanza: los retornos se arman sola. Si falta, el log avisa y el pago volvería a `localhost`.
+
+## FASE 5 — Que no "duerma" la API
+
+- Crea cuenta gratis en <https://uptimerobot.com> → **Add New Monitor → HTTP(s)** → `https://api-reposteria.onrender.com/api/health`, intervalo 5 min. Cualquier petición (aunque duerma el servicio) lo despierta; con el ping nunca deberías esperar el cold start de ~1 min.
+
+## Correos (sin paso extra)
+
+`correo.ts` ya usa `service: PROVIDER_CORREO` con 465 → en Render: `PROVIDER_CORREO=gmail`, `USUARIO_CORREO=tu@gmail.com`, `CONTRASENA_CORREO=<contraseña de aplicación de Google>` (Google → Seguridad → Contraseñas de aplicación; requiere 2FA activado).
+
+---
+
+## Limitaciones que debes aceptar (gratis sin tarjeta)
+
+1. **Imágenes subidas por el admin se pierden** en cada redeploy/reinicio (disco de Render es efímero).
+   Truco de persistencia: descarga la imagen de `…onrender.com/img/<archivo>`, guárdala en `public/img/` del repo y haz `git add -f public/img/<archivo>` (forzado porque el .gitignore lo excluye). Al redeploy ya viene del repo. Ojo: al reemplazar una imagen el backend **borra el archivo anterior**, así que la copia del repo reaparece pero la BD ya apunta al nombre nuevo.
+   Con disco persistente (plan de pago): agregá el bloque `disk` en `render.yaml` y poné `RUTA_IMAGENES=/var/data/img`.
+   Si el archivo no está, `/img/<archivo>` responde 404 **en JSON** (antes devolvía HTML con la traza de pila del servidor).
+2. **Cold start ~1 min** si no está el uptime ping (y aun así puede pasar cuando el servicio se suspende por inactividad de cuenta). El frontend ahora lo aclara en el propio mensaje de error.
+3. **TiDB Starter**: 5 GiB y límites de request units — de sobra para proyecto escolar.
+4. **Render free**: 512 MB RAM, 750 h/mes — alcanza para 1 servicio 24/7 (~730 h). No crees un segundo servicio gratis en la cuenta.
+5. **Koyeb/Fly/Oracle** ya NO son opciones sin tarjeta en 2026 (Oracle y Koyeb exigen tarjeta; Fly eliminó su free tier).
+6. **CORS**: con `FRONTEND_URL` definida la API solo contesta a esos orígenes. Sin cabecera `Origin` (curl, Swagger UI, enlace directo) sigue funcionando. Para otro dominio, agregalo a la lista separada por comas.
+
+## Troubleshooting rápido
+
+| Síntoma | Causa probable | Arreglo |
+|---|---|---|
+| Render: `Error al conectar con la base de datos` y el deploy **falla** (ya no queda colgado) | `DB_SSL` sin `true`, puerto ≠ 443, o credenciales mal | Revisa env vars; si es error de certificado, baja el CA y pon `DB_CA` |
+| Render: `Tiempo de espera agotado (60s) en: conexión a la base de datos` | La nube no responde o hay firewall de por medio | Probá desde otra red o subí `LIMITE_ARRANQUE_MS` |
+| Render: `AVISO: FRONTEND_URL / PUBLIC_URL no está definida` | Faltan esas variables en el servicio | Ponlas; si no, el retorno de PayPal apunta a `localhost` y el pago nunca se confirma |
+| Render: `AVISO: se usará la contraseña de ejemplo para el administrador` | Falta `ADMIN_PASSWORD` | Definí `ADMIN_USERNAME`/`ADMIN_EMAIL`/`ADMIN_PASSWORD` y cambiá la clave al primer login |
+| Render: `CORS: origen rechazado https://…` en los logs | El frontend se sirve desde un origen que no está en `FRONTEND_URL` | Agregalo a la lista separada por comas |
+| El sitio dice *"La API no encontró esa ruta / devolvió una página web en lugar de datos"* | `VITE_API_URL` apunta al frontend o faltó en el build | Corregí la variable en Actions → Variables y re-deployá |
+| El sitio dice *"No se pudo conectar con el servidor"* | Servicio dormido o caído | UptimeRobot + esperar el cold start; `Render → Logs → "Servidor corriendo en el puerto"` |
+| API responde lentísima la 1ª vez | Servicio dormido | UptimeRobot + espera; con `healthCheckPath` Render no enruta tráfico hasta que la BD conteste |
+| Página en blanco con CSS/JS 404 | `VITE_BASE_PATH` no coincide con el nombre del repo | Debe ser `/NombreExactoRepo/` (el workflow ahora lo avisa en el log) |
+| F5 en /login da 404 | 404.html no publicado | El workflow falla si `dist/404.html` no existe; mirá ese paso |
+| Login funciona pero imágenes rotas | Imagen en BD apuntando a archivo no subido | Usa el truco del punto 1 |
+| TiDB: error de FK/ALTER | Quirk de versión | Prueba FASE 1 desde local primero; si falla, ajustamos `migraciones.ts` |
+
+---
+
+## Antes de cada deploy (chequeo rápido)
+
+```bash
+npm run typecheck   # frontend Y backend (tsx no chequea tipos al ejecutar)
+npm run lint
+npm run build       # con VITE_BASE_PATH y VITE_API_URL del entorno de Pages
+```
+
+Con la API arriba, tres comprobaciones que deben responder en JSON:
+
+```bash
+curl https://api-reposteria.onrender.com/api/health   # {"ok":true,"db":"up"}
+curl https://api-reposteria.onrender.com/api/NOPE     # 404 {"error":...}, sin traza de pila
+curl https://api-reposteria.onrender.com/img/x.png    # 404 {"error":...} si la imagen se perdió
+```
+
+## Orden de ejecución recomendado
+
+1. [ ] Commitear lo que falta (pantallas de `src/paginas/{Roles,Funciones,Asignaciones,Modulos}.tsx` están sin trackear en `feat/frontend/componentes`) y mérgela a `main`. El workflow de Pages y el Blueprint de Render **solo corren sobre `main`**.
+2. [ ] FASE 1 (TiDB) + prueba local contra la nube.
+3. [ ] Push a `main` → FASE 2 (Blueprint Render) → health OK.
+4. [ ] FASE 3 (variables Pages) → sitio arriba.
+5. [ ] Prueba E2E: registro + correo, login, catálogo, carrito, PayPal sandbox.
+6. [ ] FASE 5 (UptimeRobot) + FASE 4 (PayPal live cuando aplique).

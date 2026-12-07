@@ -1,0 +1,160 @@
+# Repostería — sistema de gestión (API + frontend)
+
+Aplicación de escritorio web para una repostería: tienda con catálogo y carrito
+(con pago PayPal en moneda local → USD), y panel administrativo de usuarios,
+roles, funciones, proveedores, compras y pedidos.
+
+Un solo repo con las dos mitades: **frontend React** (Vite) y **backend Express**
+sobre la misma base de datos MySQL/TiDB.
+
+| Capa | Tecnología |
+|---|---|
+| Frontend | React 19, React Router 7, Vite 6, Tailwind 4, lucide-react |
+| Backend | Express 5, Sequelize 6 (dialecto MySQL), Passport-JWT, express-validator, Nodemailer, multer, Swagger |
+| Datos | MySQL local o TiDB Cloud (MySQL compatible, TLS en puerto 443) |
+| Despliegue | GitHub Pages (frontend) + Render (API) — ver [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md) |
+
+---
+
+## Estructura
+
+```
+src/
+  main.tsx, AppRouter.tsx     arranque y rutas del frontend
+  api.ts                      cliente HTTP único (URL base, token, errores)
+  auth/                       AuthProvider, guards de ruta, validaciones de formulario
+  paginas/                    pantallas (Login, Catalogo, Pedidos, Roles, Compras, …)
+  componentes/                UI reutilizable (CrudModulo, PanelCarrito, TablaUsuarios, …)
+  Services/                   acceso a datos del frontend (usuarioService, catalogoService, carritoService)
+  server.ts, app.ts           arranque y armado del backend
+  Routes/                     una carpeta por módulo (/api/usuarios, /api/catalogo, …)
+  Controllers/                lógica de cada endpoint
+  Model/                      modelos Sequelize (usuarios, roles, funciones, productos, pedidos, sesiones, …)
+  Configs/                    db, passport, permisos, roles, seedInicial, correo, archivos (multer), swagger, migraciones
+  Utils/                      errores de negocio y formateo
+scripts/                      seed del catálogo (.sql + .ts), datos de prueba para Swagger
+docs/DESPLIEGUE.md            guía de despliegue (Render + TiDB + Pages)
+```
+
+## Requisitos
+
+- Node.js **22 o superior** (`package.json` → `engines`).
+- MySQL local **o** un cluster TiDB Cloud Starter (sin tarjeta).
+- Para el envío de correos: una *app password* de Gmail (requiere 2FA en la cuenta).
+
+## Puesta en marcha local
+
+`npm install` y después un `.env` en la raíz del repo (no se commitea) con lo mínimo:
+
+```env
+# base de datos
+DB_HOST=localhost
+DB_PORT=3306
+DB_USER=root
+DB_PASSWORD=tu_clave
+DB_NAME=reposteria
+# en la nube (TiDB) hacen falta además:
+# DB_SSL=true  DB_PORT=443  DB_USER=usuario.tiid
+
+# firma de los JWT: mínimo 5 caracteres, usar uno largo y aleatorio
+CLAVE_TOKEN=cambia-esto-por-un-secreto-largo
+
+# opcional: si la base está vacía se crea este admin (si no se define,
+# se usan admin / admin@test.com / Admin1234. → cambiar la clave al entrar)
+ADMIN_USERNAME=admin
+ADMIN_EMAIL=admin@reposteria.test
+ADMIN_PASSWORD=<una contraseña fuerte>
+
+# opcional: PayPal sandbox y correos
+PAYPAL_MODE=sandbox
+PAYPAL_CLIENT_ID=
+PAYPAL_CLIENT_SECRET=
+PAYPAL_TIPO_CAMBIO_HNL_USD=0.04
+PROVIDER_CORREO=gmail
+USUARIO_CORREO=
+CONTRASENA_CORREO=
+```
+
+En desarrollo se necesitan **dos procesos** (el Vite proxy manda `/api` y `/img` al backend):
+
+```bash
+npm run dev:api     # Express en http://localhost:3001 (sync + seed automáticos)
+npm run dev         # Vite en http://localhost:5173 (abre el navegador)
+```
+
+El primer arranque crea las tablas (`db.sync()`), aplica las migraciones suaves de
+soft-delete y siembra roles/funciones/admin. Para cargar el catálogo de ejemplo:
+`npm run seed:catalogo` (idempotente).
+
+## Scripts
+
+| Comando | Qué hace |
+|---|---|
+| `npm run dev` | Frontend con Vite (proxy a `:3001`) |
+| `npm run dev:api` | Backend con `tsx watch` |
+| `npm start` | Backend (lo que corre Render) |
+| `npm run build` | `tsc -b` + `vite build` → `dist/`, y copia `dist/index.html` a `dist/404.html` (fallback SPA en Pages) |
+| `npm run preview` | Sirve `dist/` para revisar el build |
+| `npm run typecheck` | Tipos del frontend **y** del backend (`tsconfig.server.json`); `tsx` no chequea tipos al ejecutar |
+| `npm run lint` | ESLint |
+| `npm run seed:catalogo` | Carga `scripts/seed-catalogo.sql` contra la base del `.env` |
+| `npx tsx scripts/seed-test-data.ts` | Datos marcados `TEST SWAGGER` para probar la API; **imprime** la contraseña temporal del usuario que crea |
+
+## Autenticación y permisos
+
+- **Login** → `POST /api/security/iniciarsesion` con `username` o `useremail` + `userpswd`.
+  Devuelve un JWT que el frontend guarda en `localStorage` (`reposteria_token`) y envía
+  como `Authorization: Bearer …`. Cada request autenticado renueva la sesión
+  (`EXPIRACION_SESION_MINUTOS`, default 30).
+- **Contraseñas**: bcrypt; política mínima 8 caracteres con mayúscula, número y símbolo.
+  Se guarda vencimiento a 90 días.
+- **Bloqueo por intentos**: `MAX_INTENTOS_LOGIN` intentos fallidos (default 3) bloquean
+  `MINUTOS_BLOQUEO_LOGIN` (default 1) por cuenta, no por IP.
+- **Recuperación**: `POST /api/security/enviar-pin` manda un PIN de 4 dígitos por correo
+  (`EXPIRACION_PIN_MINUTOS`, default 10) y `POST /api/security/actualizar-contrasena` lo usa.
+- **Roles**: `ADM` (Administrador) y `CLI` (Cliente). El alta pública (`/api/security/registro`)
+  crea usuarios `PLB` con el rol `CLI`.
+- **Funciones**: el código de cada función **es la ruta API literal**
+  (p. ej. `CATALOGO_GUARDAR: '/api/catalogo/guardar'`), y se resuelve en cada request por la cadena
+  `roles_usuarios → roles → funciones_roles → funciones`, así cambiar un permiso surte efecto
+  sin reenviar el token.
+- **Frontend**: las rutas se filtran por rol (`RutaConRoles`); un usuario sin permiso va a
+  `/acceso-denegado`. Pantallas de administrador: `/usuarios`, `/pedidos` y `/modulos/*`
+  (compras, proveedores, roles, funciones, asignaciones). Cliente: `/inicio`, `/catalogo`,
+  carrito y mis compras.
+
+## API
+
+Prefijos montados en `app.ts`: `/api/usuarios`, `/api/funciones`, `/api/roles`,
+`/api/proveedores`, `/api/compras`, `/api/funciones-roles`, `/api/roles-usuarios`,
+`/api/security`, `/api/catalogo`, `/api/carrito`.
+
+| Ruta | Para qué |
+|---|---|
+| `GET /api/health` | Sondeo de vida: 200 si la BD responde, 503 si no (Render no enruta tráfico hasta que funciona) |
+| `GET /api-docs` | Swagger UI |
+| `GET /img/<archivo>` | Imágenes de productos subidas por el admin |
+| `PUT /api/catalogo/imagen?id=` | Sube la imagen (multipart, campo **`imagen`**, JPG/PNG, 5 MB) |
+
+Los errores y los 404 responden **siempre en JSON**, sin traza de pila.
+
+## Antes de commitear o desplegar
+
+```bash
+npm run typecheck && npm run lint && npm run build
+```
+
+Y el despliegue completo (TiDB → Render → Pages → PayPal sandbox), paso a paso y con la
+lista de variables que hay que pegar en cada panel, está en
+**[docs/DESPLIEGUE.md](docs/DESPLIEGUE.md)**.
+
+## Limitaciones conocidas
+
+- Las imágenes subidas viven en `public/img` (o `RUTA_IMAGENES`), y el disco del plan
+  gratis de Render es efímero: se pierden en cada redeploy.
+- El servicio gratuito de Render duerme por inactividad: el primer request puede tardar
+  ~1 minuto (por eso existe `/api/health` + un ping externo).
+- Frontend y backend comparten `package.json`, así que el build de Pages instala también
+  las dependencias del servidor.
+- Los importes se muestran en HNL; PayPal no opera con esa moneda y convierte con
+  `PAYPAL_TIPO_CAMBIO_HNL_USD` (aproximado por defecto).

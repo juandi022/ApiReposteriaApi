@@ -1,5 +1,24 @@
-.env
+# Dependencias y artefactos de build
 node_modules
 dist
+coverage
+*.tsbuildinfo
+
+# Entorno local — NUNCA subir el .env real (esta en el historial del primer commit: rotar credenciales)
+.env
+.env.local
+.env.*.local
+
+# Imagenes de productos subidas en runtime
 public/img/*
 !public/img/.gitkeep
+
+# Sistema operativo / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+
+# Logs y archivos de archivo/empaquetados
+*.log
+*.zip

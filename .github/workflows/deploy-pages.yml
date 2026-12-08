@@ -2,7 +2,9 @@ name: Desplegar frontend a GitHub Pages
 
 on:
   push:
-    branches: [main]
+    # `Frontend` es la rama de prueba/pruebas actual del despliegue. Al mergear
+    # a `main`, deja ambas: cada push publica el sitio con el contenido de esa rama.
+    branches: [main, Frontend]
   workflow_dispatch: {}
 
 permissions:

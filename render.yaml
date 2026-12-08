@@ -9,7 +9,7 @@ services:
     name: api-reposteria
     runtime: node
     plan: free
-    branch: main
+    branch: Frontend # rama de prueba actual; al mergear a main, cámbiala a main
     region: ohio # elige el más cercano disponible gratis
     buildCommand: npm ci # instala los workspaces client/ y server/
     startCommand: npm start # = npm run start -w server = tsx src/server.ts (cwd: server/)
@@ -44,22 +44,28 @@ services:
         sync: false # también limita el CORS; acepta lista separada por comas
       - key: PUBLIC_URL # https://api-reposteria.onrender.com
         sync: false # URL de esta API: Swagger y retornos de PayPal
-      - key: PROVIDER_CORREO
+      - key: PROVIDER_CORREO # preset de nodemailer; se ignora si hay SMTP_HOST
         value: gmail
-      - key: USUARIO_CORREO
+      # Correo en Render free: no salen los puertos SMTP 25/465/587, así que se
+      # usa el relay de Brevo en 2525 (STARTTLS). USUARIO_CORREO y
+      # CONTRASENA_CORREO son el login y la SMTP key de Brevo (no Gmail).
+      - key: USUARIO_CORREO # login SMTP de Brevo: xxxxx@smtp-brevo.com
         sync: false
-      - key: CONTRASENA_CORREO # app password de Gmail (sin espacios)
+      - key: CONTRASENA_CORREO # SMTP key de Brevo (64 caracteres)
         sync: false
-      # Render free bloquea la salida SMTP a 25/465/587. Para enviar correos sin
-      # pasar a un plan de pago, descomenta y ajusta un relay en puerto 2525:
-      # - key: SMTP_HOST
-      #   value: smtp-relay.brevo.com
-      # - key: SMTP_PORT
-      #   value: "2525"
-      # - key: SMTP_SECURE
-      #   value: "false"
-      # - key: CORREO_REMITENTE
-      #   value: tu@gmail.com
+      - key: SMTP_HOST
+        value: smtp-relay.brevo.com
+      - key: SMTP_PORT
+        value: "2525"
+      - key: SMTP_SECURE # false = STARTTLS (2525); true = TLS directo (465)
+        value: "false"
+      - key: CORREO_REMITENTE # remitente verificado en Brevo (Senders)
+        sync: false
+      # Alternativa recomendada si el SMTP sigue bloqueado: API HTTPS de Brevo
+      # (puerto 443). Al definir BREVO_API_KEY se ignora el SMTP. La clave se
+      # saca de Brevo → SMTP & API → API keys (empieza por xkeysib-).
+      # - key: BREVO_API_KEY
+      #   sync: false
       - key: PAYPAL_MODE
         value: sandbox
       - key: PAYPAL_CLIENT_ID

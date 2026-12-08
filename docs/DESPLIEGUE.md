@@ -24,8 +24,8 @@
 | `client/package.json` | `postbuild` copia `client/dist/index.html → client/dist/404.html` (fallback SPA en Pages). |
 | `server/package.json` | `tsx` quedó en `dependencies` del workspace, así `npm ci --omit=dev` no rompe el arranque; `start` = `tsx src/server.ts` con cwd `server/`. |
 | `server/tsconfig.json` + `npm run typecheck` | **Nuevo.** El backend nunca se tipaba (tsx solo transpila); ahora se puede chequear antes de desplegar. |
-| `.github/workflows/deploy-pages.yml` | Compila y publica `client/dist/` a Pages en cada push a `main`. Valida `VITE_API_URL`/`VITE_BASE_PATH` (con valores por defecto) y comprueba `client/dist/404.html` y la URL embebida. |
-| `render.yaml` | Blueprint del web service: `npm ci` + `npm start` (delega a `-w server`), `healthCheckPath: /api/health`, y variables `PUBLIC_URL`, `RUTA_IMAGENES`. |
+| `.github/workflows/deploy-pages.yml` | Compila y publica `client/dist/` a Pages en cada push a `main` o `Frontend`. Valida `VITE_API_URL`/`VITE_BASE_PATH` (con valores por defecto) y comprueba `client/dist/404.html` y la URL embebida. |
+| `render.yaml` | Blueprint del web service: `npm ci` + `npm start` (delega a `-w server`), `healthCheckPath: /api/health`, `branch: Frontend` (prueba actual) y variables `PUBLIC_URL`, `RUTA_IMAGENES`. |
 
 `npm run typecheck`, `npm run build` (con y sin `VITE_BASE_PATH`) y `npm run lint` pasan ✔
 (verificado el 7-dic-2026 sobre `feat/frontend/componentes`, incluidas las pantallas de roles/funciones/asignaciones).
@@ -49,7 +49,7 @@ origen (`:4101`) → login, `/inicio`, `/catalogo`, imágenes de `/img`, `/usuar
 | `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Sí | Sembrar con `admin` / `Admin1234.` y dejar un aviso en el log: cuenta conocible públicamente |
 | `FRONTEND_URL` | Sí | CORS abierto a todo origen + el retorno de PayPal va a `localhost`. En Pages debe ser la URL base **con el subdirectorio del repo** (ej. `https://juandi022.github.io/ApiReposteriaApi`) |
 | `PUBLIC_URL` | Sí | Swagger y los retornos de PayPal quedan en `localhost` |
-| `USUARIO_CORREO`, `CONTRASENA_CORREO`, `PROVIDER_CORREO=gmail` | Para recuperación de clave | Solo funciona en Render **de pago** (el plan free bloquea los puertos SMTP 25/465/587). En free usa `SMTP_HOST`/`SMTP_PORT` con un relay en 2525 (ver *Correos*) |
+| `SMTP_HOST`/`SMTP_PORT` (Brevo `2525`) o `BREVO_API_KEY`, más `USUARIO_CORREO`/`CONTRASENA_CORREO` | Para recuperación de clave | En Render free no salen los puertos SMTP 25/465/587: sin relay o API, "¿Olvidaste tu contraseña?" falla con `Connection timeout` (ver *Correos*) |
 | `PAYPAL_MODE`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` | Para pagar | El checkout reporta PayPal no configurado |
 | `PAYPAL_RETURN_URL`, `PAYPAL_CANCEL_URL` | No | Se derivan solas de `PUBLIC_URL` |
 | `EXPIRACION_SESION_MINUTOS` (120), `MAX_INTENTOS_LOGIN` (5), `MINUTOS_BLOQUEO_LOGIN` (15), `EXPIRACION_PIN_MINUTOS` (15) | No | Caen a defaults (30 / 3 / 1 / 10 min) |
@@ -102,9 +102,10 @@ Si la base está mal configurada, el proceso ahora **se sale con error** en vez 
 ## FASE 2 — Render (la API Express)
 
 1. <https://render.com> → **Sign up with GitHub**. Sin tarjeta.
-2. **New+ → Blueprint** → selecciona `juandi022/ApiReposteriaApi`. Render lee `render.yaml` y te pedirá una por una las variables con `sync: false` (pega los valores: credenciales de TiDB, `CLAVE_TOKEN`, admin, Gmail, PayPal).
+2. **New+ → Blueprint** → selecciona `juandi022/ApiReposteriaApi`. Render lee `render.yaml` y te pedirá una por una las variables con `sync: false` (pega los valores: credenciales de TiDB, `CLAVE_TOKEN`, admin, login/SMTP key de Brevo, remitente, PayPal).
    - ⚠️ `DB_PORT` **no** se pregunta: viene fijado en `render.yaml` (`4000`). Debe ser el mismo que muestra *Connect* en TiDB; si tu instancia indica otro, cámbialo en `render.yaml` y haz push antes del deploy. Un puerto equivocado da `connect ETIMEDOUT`.
-   - ⚠️ Render no sabe de ramas: `render.yaml` apunta a **`main`**. Commitea y mérgela a `main` (por PR o `git checkout main && git merge …`) **antes** de correr el Blueprint.
+   - ⚠️ `render.yaml` apunta a la rama **`Frontend`** (la de prueba). Al crear el Blueprint, elige **esa misma rama** en el selector de Render: lee el `render.yaml` de la rama que selecciones. Cuando merges a `main`, cambia `branch` a `main` y vuelve a sincronizar el Blueprint.
+   - ⚠️ Si creas el servicio **de nuevo** y el nombre `api-reposteria` ya está ocupado, Render asigna otra URL. En ese caso actualiza `PUBLIC_URL`, `FRONTEND_URL`, `PAYPAL_RETURN_URL`/`PAYPAL_CANCEL_URL` y la variable `VITE_API_URL` de Actions; si no, el CORS, el retorno de PayPal y el frontend siguen apuntando a la URL vieja.
    - Pega también `PUBLIC_URL` y `FRONTEND_URL`: sin ellas el retorno de PayPal y el CORS quedan mal. `FRONTEND_URL` debe incluir el subdirectorio del repo (`https://juandi022.github.io/ApiReposteriaApi`); si usas una lista para CORS, la primera entrada es la que recibe el retorno de PayPal.
 3. Si prefieres hacerlo a mano (sin blueprint): **New → Web Service**, Node, build `npm ci`, start `npm start`, health check `/api/health`, y las mismas variables.
 4. URL resultante: `https://api-reposteria.onrender.com` (el nombre lo eliges; puede cambiar si hay colisión).
@@ -120,7 +121,8 @@ Si la base está mal configurada, el proceso ahora **se sale con error** en vez 
    - `VITE_BASE_PATH` = `/ApiReposteriaApi/`
    
    El workflow ya tiene estos dos valores como *default*, así que el sitio funciona aunque olvides crear las variables; ponlas igual para poder cambiar la URL de la API sin tocar el código.
-3. El workflow `deploy-pages.yml` corre solo en cada push a `main`. Antes de compilar valida las dos variables (URL http(s), base path con barras, y avisa si el base path no coincide con el nombre del repo) y después del build comprueba que `client/dist/404.html` exista y que la URL de la API esté embebida en el bundle. También puedes lanzarlo manual: Actions → *Desplegar frontend a GitHub Pages* → Run workflow.
+3. El workflow `deploy-pages.yml` corre en cada push a `main` o `Frontend`. Antes de compilar valida las dos variables (URL http(s), base path con barras, y avisa si el base path no coincide con el nombre del repo) y después del build comprueba que `client/dist/404.html` exista y que la URL de la API esté embebida en el bundle. También puedes lanzarlo manual: Actions → *Desplegar frontend a GitHub Pages* → Run workflow.
+   - Si el job `deploy` falla con `Branch "Frontend" is not allowed to deploy to github-pages`, ve a **Settings → Environments → github-pages → Deployment branches** y elige *All branches* (o agrega `Frontend`).
 4. Sitio: **`https://juandi022.github.io/ApiReposteriaApi/`**.
 
 ## FASE 4 — PayPal sandbox
@@ -139,20 +141,21 @@ Con `PUBLIC_URL` definida alcanza: los retornos se arman sola. Si falta, el log 
 
 ## Correos
 
-`correo.ts` usa el preset de `PROVIDER_CORREO` (Gmail en `465`/TLS) si no hay `SMTP_HOST`. Eso funciona en local, pero **Render en plan free bloquea la salida a los puertos SMTP 25, 465 y 587**; el intento queda ~75 s y termina en `Connection timeout` (`ETIMEDOUT`, `command: 'CONN'`) y un `500` en `/api/security/enviar-pin`.
+`correo.ts` elige la vía de envío en este orden:
 
-Dos salidas:
+1. **`BREVO_API_KEY` definida** → API HTTPS de Brevo (puerto `443`, que Render free nunca bloquea). Es la opción más confiable: la clave se saca de Brevo → *SMTP & API → API keys* (empieza por `xkeysib-`) y `CORREO_REMITENTE` debe ser un remitente verificado en *Senders*.
+2. **`SMTP_HOST` + `SMTP_PORT` definidos** → relay SMTP. En Render free hay que evitar 25/465/587: Brevo ofrece `2525` con `SMTP_SECURE=false` (STARTTLS). `USUARIO_CORREO` y `CONTRASENA_CORREO` son el **login y la SMTP key de Brevo** (no la app password de Gmail).
+3. **Sin ninguna de las dos** → preset `PROVIDER_CORREO` (Gmail `465`/TLS). Funciona en local y en Render de pago; en free termina en `Connection timeout` porque el puerto está bloqueado.
 
-1. **Render de pago** (cualquier instancia que no sea free): Gmail sigue funcionando con `PROVIDER_CORREO=gmail`, `USUARIO_CORREO=tu@gmail.com` y `CONTRASENA_CORREO=<app password de Google sin espacios>`.
-2. **Gratis: relay SMTP en un puerto no bloqueado** (por ejemplo Brevo, que ofrece `2525`). Define además:
-   - `SMTP_HOST=smtp-relay.brevo.com`
-   - `SMTP_PORT=2525`
-   - `SMTP_SECURE=false` (STARTTLS; con 465 sería `true`)
-   - `CORREO_REMITENTE=tu@gmail.com` si el remitente verificado en el proveedor no es el usuario SMTP
+Al arrancar, el log dice qué vía quedó activa y con qué remitente:
 
-   En ese caso `USUARIO_CORREO` y `CONTRASENA_CORREO` son las credenciales SMTP del proveedor (Brevo las muestra en *SMTP & API → SMTP*), no la app password de Gmail.
+```
+Correo: API HTTPS de Brevo (remitente: tu@gmail.com)
+Correo: smtp-relay.brevo.com:2525 (STARTTLS)
+```
 
-   Alternativa equivalente: la API HTTPS del proveedor (Resend, Brevo, SendGrid) sobre el puerto 443, que Render no bloquea; requiere adaptar `correo.ts` a esa API.
+Si `SMTP_HOST` está definido pero falta `SMTP_PORT`, el log avisa:
+`AVISO: SMTP_HOST está definido pero falta SMTP_PORT; se usará 465 (TLS directo).`
 
 > El **plan free de Resend** solo entrega al correo dueño de la cuenta (`onboarding@resend.dev`), así que para enviar a cualquier usuario conviene un proveedor con remitente verificado (Brevo) o Render de pago.
 
@@ -180,14 +183,18 @@ Dos salidas:
 | Render: `AVISO: FRONTEND_URL / PUBLIC_URL no está definida` | Faltan esas variables en el servicio | Ponlas; si no, el retorno de PayPal apunta a `localhost` y el pago nunca se confirma |
 | Render: `AVISO: se usará la contraseña de ejemplo para el administrador` | Falta `ADMIN_PASSWORD` | Definí `ADMIN_USERNAME`/`ADMIN_EMAIL`/`ADMIN_PASSWORD` y cambiá la clave al primer login |
 | Render: `CORS: origen rechazado https://…` en los logs | El frontend se sirve desde un origen que no está en `FRONTEND_URL` | Agregalo a la lista separada por comas |
-| Render: `Error al enviar el correo … Connection timeout` / `ETIMEDOUT` con `command: 'CONN'`, y `/api/security/enviar-pin` responde 500 tras ~75 s | El plan **free** de Render bloquea los puertos SMTP 25/465/587 (Gmail usa 465) | Usá un relay en `2525` (`SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE=false`, ver *Correos*) o pasá el servicio a un plan de pago |
+| Render: `Error al enviar el correo … Connection timeout` / `ETIMEDOUT` con `command: 'CONN'` | El plan **free** de Render bloquea los puertos SMTP 25/465/587 (Gmail usa 465) y el puerto configurado cae ahí | Define `BREVO_API_KEY` (API HTTPS, 443) o el relay en `2525` (`SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE=false`); ver *Correos* |
+| Render: `Error al enviar el correo: Error: Brevo (API) respondió 401` | `BREVO_API_KEY` inválida, revocada o con espacios al pegar | Genera otra *API key* en Brevo y pégala sin espacios |
+| Render: `Error al enviar el correo: Error: Brevo (API) respondió 400 … sender` | `CORREO_REMITENTE` no está verificado en Brevo | Verifica el remitente en *Senders & Domains* o usa uno ya verificado |
+| Render: `Greeting never received` (`GREETING_TIMEOUT`) | El puerto y el TLS no coinciden: 465 exige `SMTP_SECURE=true`; 2525/587 usan `false` (STARTTLS) | Ajusta `SMTP_PORT`/`SMTP_SECURE`; el log de arranque muestra `host:puerto (modo)` |
 | El sitio dice *"La API no encontró esa ruta / devolvió una página web en lugar de datos"* | `VITE_API_URL` apunta al frontend o faltó en el build | Corregí la variable en Actions → Variables y re-deployá |
 | El sitio dice *"No se pudo conectar con el servidor"* | Servicio dormido o caído | UptimeRobot + esperar el cold start; `Render → Logs → "Servidor corriendo en el puerto"` |
 | API responde lentísima la 1ª vez | Servicio dormido | UptimeRobot + espera; con `healthCheckPath` Render no enruta tráfico hasta que la BD conteste |
 | Página en blanco con CSS/JS 404 | `VITE_BASE_PATH` no coincide con el nombre del repo | Debe ser `/NombreExactoRepo/` (el workflow ahora lo avisa en el log) |
+| Pages: `Branch "Frontend" is not allowed to deploy to github-pages due to environment protection rules` | El entorno `github-pages` solo permite el branch por defecto | Settings → Environments → github-pages → *Deployment branches* → *All branches* (o agrega `Frontend`) |
 | Al volver de PayPal aparece *Site not found* de GitHub Pages (`https://usuario.github.io/catalogo?pago=…`) | `FRONTEND_URL` sin el subdirectorio del repo | Pon `https://usuario.github.io/ApiReposteriaApi` (sin barra final) y reinicia el servicio |
 | F5 en /login o un enlace profundo devuelve HTTP 404 pero igual carga la app | Es el fallback normal de Pages: sirve `404.html` (copia del index) | No es un error; el navegador renderiza la SPA. Si ves el 404 de GitHub, el `404.html` no se publicó |
-| Login funciona pero imágenes rotas | Imagen en BD apuntando a archivo no subido | Usa el truco del punto 1 |
+| Login funciona pero imágenes rotas | La BD guarda solo el **nombre** del archivo (`productos.imagen`); el archivo vive en el disco efímero y se perdió en el último deploy/reinicio | Vuelve a subirlas; si necesitas que sobrevivan, commitéalas con `git add -f server/public/img/<archivo>` o muévelas a almacenamiento externo |
 | TiDB: error de FK/ALTER | Quirk de versión | Prueba FASE 1 desde local primero; si falla, ajustamos `migraciones.ts` |
 
 ---

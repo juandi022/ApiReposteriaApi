@@ -80,9 +80,20 @@ PAYPAL_MODE=sandbox
 PAYPAL_CLIENT_ID=
 PAYPAL_CLIENT_SECRET=
 PAYPAL_TIPO_CAMBIO_HNL_USD=0.04
+
+# correos: en local con Gmail (app password)
 PROVIDER_CORREO=gmail
 USUARIO_CORREO=
 CONTRASENA_CORREO=
+
+# correos en Render free (bloquea 25/465/587): usa una de estas dos
+# 1) API HTTPS de Brevo (recomendada, puerto 443)
+# BREVO_API_KEY=xkeysib-...
+# CORREO_REMITENTE=tu@gmail.com
+# 2) relay SMTP de Brevo en 2525
+# SMTP_HOST=smtp-relay.brevo.com
+# SMTP_PORT=2525
+# SMTP_SECURE=false
 ```
 
 En desarrollo se necesitan **dos procesos** (el Vite proxy manda `/api` y `/img` al backend):

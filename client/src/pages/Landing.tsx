@@ -1,5 +1,7 @@
 import { Link } from "react-router-dom";
 import "./Landing.css";
+import LOGO from "../assets/logo.png";
+import PORTADA from "../assets/portada.jpg";
 
 // Cambia estas rutas si en tu proyecto se llaman distinto
 const RUTAS = {
@@ -7,10 +9,6 @@ const RUTAS = {
   catalogo: "/catalogo",
   registro: "/registro",
 };
-
-
-const LOGO = "/logo.png";
-const PORTADA = "/portada.jpeg"; // cambia esta imagen por la que quieras
 
 const MAPA = "https://www.google.com/maps?q=14.46236,-87.6455778&z=17&output=embed";
 const COMO_LLEGAR = "https://www.google.com/maps/search/?api=1&query=14.46236,-87.6455778";

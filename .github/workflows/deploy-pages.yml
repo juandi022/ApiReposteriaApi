@@ -2,7 +2,7 @@ name: Desplegar frontend a GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [Frontend]
   workflow_dispatch: {}
 
 permissions:

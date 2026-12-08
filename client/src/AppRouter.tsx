@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Route, Routes } from 'react-router-dom'
 import { RutaConRoles, RutaPrivada, RutaPublica } from './auth/Rutas'
 import { ROLES_ADMINISTRADOR } from './auth/roles'
 import LayoutModulo from './components/LayoutModulo'
@@ -19,6 +19,7 @@ import GestionUsuarios from './pages/GestionUsuarios'
 import Catalogo from './pages/Catalogo'
 import Pedidos from './pages/Pedidos'
 import HistorialCompras from './pages/HistorialCompras'
+import Landing from "./pages/Landing"
 
 export default function AppRouter() {
   return (
@@ -50,7 +51,7 @@ export default function AppRouter() {
         <Route path="/catalogo" element={<Catalogo />} />
       </Route>
 
-      <Route path="/" element={<Navigate to="/inicio" replace />} />
+      <Route path="/" element={<Landing />} />
       <Route path="*" element={<NoEncontrado />} />
     </Routes>
   )

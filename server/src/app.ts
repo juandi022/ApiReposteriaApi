@@ -15,6 +15,7 @@ import rutasAutenticacion from './routes/Security/rutaAutenticacion.js';
 import rutasRegistro from './routes/Security/rutaRegistro.js';
 import { setupSwagger } from './configs/swagger.js';
 import { RUTA_IMAGENES } from './configs/archivos.js';
+import ImagenProducto from './models/ImagenProducto.js';
 import { ErrorNegocio } from './utils/errores.js';
 
 const app = express();
@@ -96,8 +97,30 @@ app.use('/api/security', rutasRegistro);
 app.use('/api/catalogo', rutasCatalogo);
 app.use('/api/carrito', rutasCarrito);
 
-// Sirve las imágenes guardadas: http://localhost:3001/img/<archivo>
-app.use('/img', express.static(RUTA_IMAGENES));
+// Sirve las imágenes: http://localhost:3001/img/<archivo>
+// 1) Archivos heredados que sigan en disco (desarrollo local).
+// 2) Si no existen, el binario guardado en TiDB (sobrevive a los redeploys).
+app.use('/img', express.static(RUTA_IMAGENES, { index: false }));
+app.get('/img/:nombre', async (req, res, next) => {
+    try {
+        const imagen = await ImagenProducto.findByPk(req.params.nombre);
+
+        if (!imagen) {
+            res.status(404).json({
+                error: 'Imagen no encontrada',
+                codigo: 'IMAGEN_NO_ENCONTRADA'
+            });
+            return;
+        }
+
+        // El nombre es único e inmutable: se puede cachear para siempre.
+        res.set('Content-Type', imagen.mime);
+        res.set('Cache-Control', 'public, max-age=31536000, immutable');
+        res.send(imagen.contenido);
+    } catch (error) {
+        next(error);
+    }
+});
 
 // Documentación Swagger: http://localhost:3001/api-docs
 setupSwagger(app);

@@ -40,7 +40,7 @@ server/                         BACKEND (Express + Sequelize)
     configs/                    db, passport, permisos, roles, seedInicial, correo, archivos (multer), swagger, migraciones
     services/                   pasarela de pago y correos
     utils/                      errores de negocio
-  public/img/                   imágenes subidas (disco efímero en la nube)
+  public/img/                   imágenes heredadas en disco (las nuevas van a TiDB)
   scripts/                      seed del catálogo (.sql + .ts), datos de prueba para Swagger
   .env                          secretos locales (no se commitea)
 docs/DESPLIEGUE.md              guía de despliegue (Render + TiDB + Pages)
@@ -154,7 +154,7 @@ Prefijos montados en `app.ts`: `/api/usuarios`, `/api/funciones`, `/api/roles`,
 |---|---|
 | `GET /api/health` | Sondeo de vida: 200 si la BD responde, 503 si no (Render no enruta tráfico hasta que funciona) |
 | `GET /api-docs` | Swagger UI |
-| `GET /img/<archivo>` | Imágenes de productos subidas por el admin |
+| `GET /img/<archivo>` | Sirve la imagen del producto desde TiDB (o desde disco si es heredada) |
 | `PUT /api/catalogo/imagen?id=` | Sube la imagen (multipart, campo **`imagen`**, JPG/PNG, 5 MB) |
 
 Los errores y los 404 responden **siempre en JSON**, sin traza de pila.
@@ -171,8 +171,9 @@ lista de variables que hay que pegar en cada panel, está en
 
 ## Limitaciones conocidas
 
-- Las imágenes subidas viven en `server/public/img` (o `RUTA_IMAGENES`), y el disco del plan
-  gratis de Render es efímero: se pierden en cada redeploy.
+- Las imágenes de productos se guardan en TiDB (`imagenes_producto`, LONGBLOB, máx. 5 MB), así
+  que sobreviven a los redeploys del plan gratis de Render. Las subidas anteriores al cambio
+  vivían en el disco efímero y hay que volver a subirlas.
 - El servicio gratuito de Render duerme por inactividad: el primer request puede tardar
   ~1 minuto (por eso existe `/api/health` + un ping externo).
 - Los importes se muestran en HNL; PayPal no opera con esa moneda y convierte con

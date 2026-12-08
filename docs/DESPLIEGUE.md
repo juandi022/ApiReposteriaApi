@@ -17,6 +17,7 @@
 |---|---|
 | `server/src/configs/db.ts` | Soporte TLS con `DB_SSL=true` y opcional `DB_CA=<ruta certificado>` (para TiDB). Local sin cambios. |
 | `server/src/app.ts` | `GET /api/health` (200 si la BD responde, 503 si no). Además: `trust proxy` (IP real del cliente), CORS limitado a `FRONTEND_URL`, cuerpo JSON de 1 MB, 404 y errores **siempre en JSON sin traza de pila**. |
+| `server/src/models/ImagenProducto.ts` | **Nuevo.** Los binarios de las imágenes viven en TiDB (`imagenes_producto`, LONGBLOB) y `/img/<archivo>` los sirve desde ahí; sobreviven a los redeploys de Render free. |
 | `server/src/server.ts` | Si la BD falla o tarda más de `LIMITE_ARRANQUE_MS` (60 s), el proceso **sale con código 1** (Render marca el deploy como fallido en vez de quedarse colgado) y apaga bien con SIGTERM. |
 | `client/src/main.tsx` | `BrowserRouter` con `basename={import.meta.env.BASE_URL}` (rutas correctas bajo /repo/ en Pages). |
 | `client/src/api.ts` | `URL_BACKEND` + `urlApi()` normalizan `VITE_API_URL` (quita barras finales). Aviso si falta la variable y si la API contesta HTML con 200. |
@@ -53,7 +54,7 @@ origen (`:4101`) → login, `/inicio`, `/catalogo`, imágenes de `/img`, `/usuar
 | `PAYPAL_MODE`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` | Para pagar | El checkout reporta PayPal no configurado |
 | `PAYPAL_RETURN_URL`, `PAYPAL_CANCEL_URL` | No | Se derivan solas de `PUBLIC_URL` |
 | `EXPIRACION_SESION_MINUTOS` (120), `MAX_INTENTOS_LOGIN` (5), `MINUTOS_BLOQUEO_LOGIN` (15), `EXPIRACION_PIN_MINUTOS` (15) | No | Caen a defaults (30 / 3 / 1 / 10 min) |
-| `RUTA_IMAGENES` | No | Default `./public/img` resuelto desde `server/` (o sea `server/public/img`), que en el plan gratis es efímero |
+| `RUTA_IMAGENES` | No | Solo para servir imágenes heredadas de `server/public/img`. Las nuevas se guardan en TiDB (`imagenes_producto`) y sobreviven a los redeploys |
 | `LIMITE_ARRANQUE_MS`, `LIMITE_CUERPO_JSON` | No | 60000 ms y 1 MB |
 | `PORT` | No la pongas | La inyecta Render |
 | `NODE_ENV` | **No la pongas** | Si la fijas, `npm ci` omite devDependencies y el build no tiene `vite`/`tsc` |
@@ -163,10 +164,7 @@ Si `SMTP_HOST` está definido pero falta `SMTP_PORT`, el log avisa:
 
 ## Limitaciones que debes aceptar (gratis sin tarjeta)
 
-1. **Imágenes subidas por el admin se pierden** en cada redeploy/reinicio (disco de Render es efímero).
-   Truco de persistencia: descarga la imagen de `…onrender.com/img/<archivo>`, guárdala en `server/public/img/` del repo y haz `git add -f server/public/img/<archivo>` (forzado porque el .gitignore lo excluye). Al redeploy ya viene del repo. Ojo: al reemplazar una imagen el backend **borra el archivo anterior**, así que la copia del repo reaparece pero la BD ya apunta al nombre nuevo.
-   Con disco persistente (plan de pago): agregá el bloque `disk` en `render.yaml` y poné `RUTA_IMAGENES=/var/data/img`.
-   Si el archivo no está, `/img/<archivo>` responde 404 **en JSON** (antes devolvía HTML con la traza de pila del servidor).
+1. **Imágenes de productos**: se guardan en TiDB (tabla `imagenes_producto`, LONGBLOB), así **no se pierden** en cada redeploy/reinicio. `productos.imagen` solo guarda el nombre y el frontend sigue usando `/img/<archivo>`. Límite: 5 MB por imagen (JPG/PNG). Las imágenes subidas antes de este cambio vivían en el disco efímero y ya no existen: hay que volver a subirlas desde el panel. `RUTA_IMAGENES` queda solo para servir archivos antiguos que sigan en `server/public/img` en local. Si el nombre no está ni en disco ni en la BD, `/img/<archivo>` responde 404 **en JSON**.
 2. **Cold start ~1 min** si no está el uptime ping (y aun así puede pasar cuando el servicio se suspende por inactividad de cuenta). El frontend ahora lo aclara en el propio mensaje de error.
 3. **TiDB Starter**: 5 GiB y límites de request units — de sobra para proyecto escolar.
 4. **Render free**: 512 MB RAM, 750 h/mes — alcanza para 1 servicio 24/7 (~730 h). No crees un segundo servicio gratis en la cuenta.
@@ -194,7 +192,7 @@ Si `SMTP_HOST` está definido pero falta `SMTP_PORT`, el log avisa:
 | Pages: `Branch "Frontend" is not allowed to deploy to github-pages due to environment protection rules` | El entorno `github-pages` solo permite el branch por defecto | Settings → Environments → github-pages → *Deployment branches* → *All branches* (o agrega `Frontend`) |
 | Al volver de PayPal aparece *Site not found* de GitHub Pages (`https://usuario.github.io/catalogo?pago=…`) | `FRONTEND_URL` sin el subdirectorio del repo | Pon `https://usuario.github.io/ApiReposteriaApi` (sin barra final) y reinicia el servicio |
 | F5 en /login o un enlace profundo devuelve HTTP 404 pero igual carga la app | Es el fallback normal de Pages: sirve `404.html` (copia del index) | No es un error; el navegador renderiza la SPA. Si ves el 404 de GitHub, el `404.html` no se publicó |
-| Login funciona pero imágenes rotas | La BD guarda solo el **nombre** del archivo (`productos.imagen`); el archivo vive en el disco efímero y se perdió en el último deploy/reinicio | Vuelve a subirlas; si necesitas que sobrevivan, commitéalas con `git add -f server/public/img/<archivo>` o muévelas a almacenamiento externo |
+| Login funciona pero imágenes rotas (404) | La imagen es anterior al cambio a TiDB: `productos.imagen` apunta a un archivo que estaba en el disco efímero y se perdió | Vuelve a subirla desde el panel: se guarda en `imagenes_producto` y ya no se pierde. Verifica con `GET /img/<archivo>` (200 con `Content-Type: image/*`) |
 | TiDB: error de FK/ALTER | Quirk de versión | Prueba FASE 1 desde local primero; si falla, ajustamos `migraciones.ts` |
 
 ---

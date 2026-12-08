@@ -4,12 +4,21 @@ import multer from "multer";
 import path from "node:path";
 import { promises as fsPromises } from "node:fs";
 import Producto from "../../models/Producto.js";
+import ImagenProducto from "../../models/ImagenProducto.js";
 import { uploadImagen, RUTA_IMAGENES } from "../../configs/archivos.js";
 
-// Borra un archivo del disco sin lanzar error si ya no existe
+// Borra un archivo del disco sin lanzar error si ya no existe. Solo aplica a
+// imágenes antiguas guardadas antes de mover los binarios a la base de datos.
 const borrarArchivo = async (ruta?: string): Promise<void> => {
     if (!ruta) return;
     await fsPromises.unlink(ruta).catch(() => { });
+};
+
+// Extensión que se le da al nombre único según el tipo real del archivo.
+const EXTENSIONES: Record<string, string> = {
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/png": ".png",
 };
 
 export const listarProductos = async (req: Request, res: Response) => {
@@ -162,7 +171,6 @@ export const actualizarImagenProducto = async (req: Request, res: Response): Pro
     const errors = validationResult(req);
 
     if (!errors.isEmpty()) {
-        await borrarArchivo(req.file?.path);
         return res.status(400).json({ error: errors.array() });
     }
 
@@ -171,31 +179,51 @@ export const actualizarImagenProducto = async (req: Request, res: Response): Pro
     }
 
     const { id } = req.query;
+    // Nombre único: 1730000000000-123456789.png (evita que se pisen archivos)
+    const nombre = `${Date.now()}-${Math.round(Math.random() * 1e9)}${EXTENSIONES[req.file.mimetype] || ""}`;
 
     try {
         const producto = await Producto.findByPk(Number(id));
 
         if (!producto) {
-            // El archivo ya se guardó en disco; si el producto no existe lo borramos
-            await borrarArchivo(req.file.path);
             return res.status(404).json({ error: "Producto no encontrado" });
         }
 
-        // Si ya tenía imagen, borramos la anterior para no acumular archivos
-        if (producto.imagen) {
-            await borrarArchivo(path.join(RUTA_IMAGENES, producto.imagen));
+        const anterior = producto.imagen;
+
+        // El binario va a TiDB: sobrevive a los redeploys de Render (disco
+        // efímero). Si el nombre se repitiera (prácticamente imposible),
+        // create falla y no se pisa ninguna imagen existente.
+        await ImagenProducto.create({
+            nombre,
+            mime: req.file.mimetype,
+            contenido: req.file.buffer,
+            tamano: req.file.size,
+        });
+
+        producto.imagen = nombre;
+        try {
+            await producto.save();
+        } catch (error) {
+            await ImagenProducto.destroy({ where: { nombre } }).catch(() => { });
+            throw error;
         }
 
-        producto.imagen = req.file.filename;
-        await producto.save();
+        if (anterior && anterior !== nombre) {
+            // Borra la anterior de la base y, si era una imagen vieja en disco,
+            // también el archivo (mejor esfuerzo).
+            await ImagenProducto.destroy({ where: { nombre: anterior } }).catch(() => { });
+            await borrarArchivo(path.join(RUTA_IMAGENES, anterior));
+        }
 
         return res.status(200).json({
             message: "Imagen actualizada exitosamente",
             producto,
-            url: `${req.protocol}://${req.get("host")}/img/${req.file.filename}`
+            url: `${req.protocol}://${req.get("host")}/img/${nombre}`
         });
     } catch (error) {
-        await borrarArchivo(req.file.path);
+        // Si algo falló después de insertar, no dejamos el binario huérfano.
+        await ImagenProducto.destroy({ where: { nombre } }).catch(() => { });
         console.error("Error al actualizar la imagen del producto: ", error);
         return res.status(500).json({ error: "Error al actualizar la imagen del producto" });
     }

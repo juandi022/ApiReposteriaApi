@@ -5,7 +5,7 @@ dist
 # Secretos locales (.env de cada workspace)
 .env
 
-# Imágenes de productos subidas por usuarios (disco efímero en la nube)
+# Imágenes heredadas en disco (las nuevas se guardan en TiDB: imagenes_producto)
 server/public/img/*
 !server/public/img/.gitkeep
 client/public/img/*

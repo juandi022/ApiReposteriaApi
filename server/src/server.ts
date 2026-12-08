@@ -4,6 +4,7 @@ import db from './configs/db.js';
 import { aplicarMigraciones } from './configs/migraciones.js';
 import { sembrarDatosIniciales, sembrarFuncionesFaltantes } from './configs/seedInicial.js';
 import "./models/Producto.js";
+import "./models/ImagenProducto.js";
 import "./models/Carrito.js";
 import "./models/DetalleCarrito.js";
 import "./models/Pedido.js";

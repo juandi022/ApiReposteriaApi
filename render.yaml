@@ -84,9 +84,9 @@ services:
         value: "15"
       - key: EXPIRACION_PIN_MINUTOS
         value: "15"
-      # Imágenes de productos. El disco del plan gratuito es efímero: se vacía
-      # en cada deploy. Con un disco persistente (planes de pago) se apunta a él:
-      #   disk: { name: imagenes, mountPath: /var/data, sizeGB: 1 }
-      # y aquí RUTA_IMAGENES=/var/data/img
+      # Imágenes de productos: ahora se guardan en TiDB (tabla
+      # imagenes_producto), así el disco efímero de Render ya no las borra.
+      # RUTA_IMAGENES solo se usa para servir archivos heredados que sigan en
+      # el repo/disco; no hace falta disco persistente.
       - key: RUTA_IMAGENES
         value: ./public/img

@@ -23,7 +23,9 @@ jobs:
       # Variables del repo: Settings → Secrets and variables → Actions → Variables.
       # Si no están, se usan los valores por defecto del despliegue actual, así
       # el sitio no queda apuntando a una API inexistente en silencio.
-      VITE_API_URL: ${{ vars.VITE_API_URL || 'https://api-reposteria.onrender.com' }}
+      # Fallback = servicio actual en Render. Si creas otro servicio, define la
+      # variable VITE_API_URL en Settings → Secrets and variables → Actions.
+      VITE_API_URL: ${{ vars.VITE_API_URL || 'https://api-reposteria-ia34.onrender.com' }}
       VITE_BASE_PATH: ${{ vars.VITE_BASE_PATH || '/ApiReposteriaApi/' }}
     steps:
       - uses: actions/checkout@v4

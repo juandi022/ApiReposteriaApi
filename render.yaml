@@ -42,7 +42,7 @@ services:
         sync: false
       - key: FRONTEND_URL # https://juandi022.github.io/ApiReposteriaApi
         sync: false # también limita el CORS; acepta lista separada por comas
-      - key: PUBLIC_URL # https://api-reposteria.onrender.com
+      - key: PUBLIC_URL # https://api-reposteria-ia34.onrender.com
         sync: false # URL de esta API: Swagger y retornos de PayPal
       - key: PROVIDER_CORREO # preset de nodemailer; se ignora si hay SMTP_HOST
         value: gmail
@@ -72,9 +72,9 @@ services:
         sync: false
       - key: PAYPAL_CLIENT_SECRET
         sync: false
-      - key: PAYPAL_RETURN_URL # https://api-reposteria.onrender.com/api/carrito/paypal/retorno
+      - key: PAYPAL_RETURN_URL # https://api-reposteria-ia34.onrender.com/api/carrito/paypal/retorno
         sync: false
-      - key: PAYPAL_CANCEL_URL # https://api-reposteria.onrender.com/api/carrito/paypal/cancelado
+      - key: PAYPAL_CANCEL_URL # https://api-reposteria-ia34.onrender.com/api/carrito/paypal/cancelado
         sync: false
       - key: EXPIRACION_SESION_MINUTOS
         value: "120"

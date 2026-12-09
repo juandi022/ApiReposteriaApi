@@ -8,7 +8,7 @@
 >
 > ```
 > GitHub Pages ──VITE_API_URL──► Render (Express) ──TLS──► TiDB Cloud (MySQL en la nube)
->  (client/dist/)                       api-reposteria.onrender.com   gateway-*.tidbcloud.com:4000
+>  (client/dist/)                    api-reposteria-ia34.onrender.com  gateway-*.tidbcloud.com:4000
 > ```
 
 ## Estado del código (ya en el repo)
@@ -63,7 +63,7 @@ origen (`:4101`) → login, `/inicio`, `/catalogo`, imágenes de `/img`, `/usuar
 
 | Variable | Valor |
 |---|---|
-| `VITE_API_URL` | `https://api-reposteria.onrender.com` |
+| `VITE_API_URL` | `https://api-reposteria-ia34.onrender.com` |
 | `VITE_BASE_PATH` | `/ApiReposteriaApi/` (debe coincidir con el nombre del repo) |
 
 > `FRONTEND_URL` acepta lista separada por comas para CORS, p. ej.
@@ -109,8 +109,8 @@ Si la base está mal configurada, el proceso ahora **se sale con error** en vez 
    - ⚠️ Si creas el servicio **de nuevo** y el nombre `api-reposteria` ya está ocupado, Render asigna otra URL. En ese caso actualiza `PUBLIC_URL`, `FRONTEND_URL`, `PAYPAL_RETURN_URL`/`PAYPAL_CANCEL_URL` y la variable `VITE_API_URL` de Actions; si no, el CORS, el retorno de PayPal y el frontend siguen apuntando a la URL vieja.
    - Pega también `PUBLIC_URL` y `FRONTEND_URL`: sin ellas el retorno de PayPal y el CORS quedan mal. `FRONTEND_URL` debe incluir el subdirectorio del repo (`https://juandi022.github.io/ApiReposteriaApi`); si usas una lista para CORS, la primera entrada es la que recibe el retorno de PayPal.
 3. Si prefieres hacerlo a mano (sin blueprint): **New → Web Service**, Node, build `npm ci`, start `npm start`, health check `/api/health`, y las mismas variables.
-4. URL resultante: `https://api-reposteria.onrender.com` (el nombre lo eliges; puede cambiar si hay colisión).
-5. Verifica: `https://api-reposteria.onrender.com/api/health` → `{"ok":true,"db":"up"}`. El primer arranque corre sync+seed solos.
+4. URL resultante: `https://api-reposteria-ia34.onrender.com` (el nombre lo eliges; puede cambiar si hay colisión).
+5. Verifica: `https://api-reposteria-ia34.onrender.com/api/health` → `{"ok":true,"db":"up"}`. El primer arranque corre sync+seed solos.
 6. Si el free tier no te deja region `ohio`, usa la que aparezca gratis.
 7. `NODE_ENV` **no la definas**: Render la pone sola en tiempo de ejecución. Si la fijas tú en el blueprint, `npm ci` omite devDependencies y el build se queda sin `vite`/`tsc`.
 
@@ -118,7 +118,7 @@ Si la base está mal configurada, el proceso ahora **se sale con error** en vez 
 
 1. Repo → **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 2. Repo → **Settings → Secrets and variables → Actions → Variables**, crea:
-   - `VITE_API_URL` = `https://api-reposteria.onrender.com`
+   - `VITE_API_URL` = `https://api-reposteria-ia34.onrender.com`
    - `VITE_BASE_PATH` = `/ApiReposteriaApi/`
    
    El workflow ya tiene estos dos valores como *default*, así que el sitio funciona aunque olvides crear las variables; ponlas igual para poder cambiar la URL de la API sin tocar el código.
@@ -129,16 +129,16 @@ Si la base está mal configurada, el proceso ahora **se sale con error** en vez 
 ## FASE 4 — PayPal sandbox
 
 En [developer.paypal.com](https://developer.paypal.com) → tu app → creds Live/Sandbox → en Render pon `PAYPAL_*` y sobre todo:
-- `PAYPAL_RETURN_URL=https://api-reposteria.onrender.com/api/carrito/paypal/retorno`
-- `PAYPAL_CANCEL_URL=https://api-reposteria.onrender.com/api/carrito/paypal/cancelado`
+- `PAYPAL_RETURN_URL=https://api-reposteria-ia34.onrender.com/api/carrito/paypal/retorno`
+- `PAYPAL_CANCEL_URL=https://api-reposteria-ia34.onrender.com/api/carrito/paypal/cancelado`
 - `FRONTEND_URL=https://juandi022.github.io/ApiReposteriaApi`
-- `PUBLIC_URL=https://api-reposteria.onrender.com` (se usa si no defines las `PAYPAL_*_URL`; también arregla el "Try it out" de Swagger)
+- `PUBLIC_URL=https://api-reposteria-ia34.onrender.com` (se usa si no defines las `PAYPAL_*_URL`; también arregla el "Try it out" de Swagger)
 
 Con `PUBLIC_URL` definida alcanza: los retornos se arman sola. Si falta, el log avisa y el pago volvería a `localhost`.
 
 ## FASE 5 — Que no "duerma" la API
 
-- Crea cuenta gratis en <https://uptimerobot.com> → **Add New Monitor → HTTP(s)** → `https://api-reposteria.onrender.com/api/health`, intervalo 5 min. Cualquier petición (aunque duerma el servicio) lo despierta; con el ping nunca deberías esperar el cold start de ~1 min.
+- Crea cuenta gratis en <https://uptimerobot.com> → **Add New Monitor → HTTP(s)** → `https://api-reposteria-ia34.onrender.com/api/health`, intervalo 5 min. Cualquier petición (aunque duerma el servicio) lo despierta; con el ping nunca deberías esperar el cold start de ~1 min.
 
 ## Correos
 
@@ -208,9 +208,9 @@ npm run build       # con VITE_BASE_PATH y VITE_API_URL del entorno de Pages
 Con la API arriba, tres comprobaciones que deben responder en JSON:
 
 ```bash
-curl https://api-reposteria.onrender.com/api/health   # {"ok":true,"db":"up"}
-curl https://api-reposteria.onrender.com/api/NOPE     # 404 {"error":...}, sin traza de pila
-curl https://api-reposteria.onrender.com/img/x.png    # 404 {"error":...} si la imagen se perdió
+curl https://api-reposteria-ia34.onrender.com/api/health   # {"ok":true,"db":"up"}
+curl https://api-reposteria-ia34.onrender.com/api/NOPE     # 404 {"error":...}, sin traza de pila
+curl https://api-reposteria-ia34.onrender.com/img/x.png    # 404 {"error":...} si la imagen se perdió
 ```
 
 ## Orden de ejecución recomendado
